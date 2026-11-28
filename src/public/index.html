@@ -325,8 +325,7 @@
                     } else if (data.onCooldown) {
                         ChatBotSay(`@${user}, you are on cooldown. Please wait ${data.remainingMinutes} more minute(s) before searching again.`);
                     } else if (data.success) {
-                        const emojiMap = { potion: '🧪 Potion', shield: '🛡️ Shield', 'rain-stone': '🌧️ Rain Stone', 'sun-stone': '☀️ Sun Stone', bomb: '💣 Bomb', 'shovel': '⛏️ Shovel' };
-                        const itemStr = emojiMap[data.item] || data.item;
+                        const itemStr = formatLootItem(data.item);
                         ChatBotSay(`@${user} searched the cloud forest and found a ${itemStr}!`);
                     }
                 })
@@ -345,8 +344,7 @@
                         if (data.inventory.length === 0) {
                             ChatBotSay(`@${user}'s bag is completely empty! Land drops or use !search to find RPG items.`);
                         } else {
-                            const emojiMap = { potion: '🧪 Potion', shield: '🛡️ Shield', umbrella: '☔ Umbrella', 'rain-stone': '🌧️ Rain Stone', 'sun-stone': '☀️ Sun Stone', bomb: '💣 Bomb', 'shovel': '⛏️ Shovel' };
-                            const itemsList = data.inventory.map(item => emojiMap[item] || item).join(', ');
+                            const itemsList = data.inventory.map(item => formatLootItem(item)).join(', ');
                             ChatBotSay(`@${user}'s bag (${data.inventory.length}/5 items): ${itemsList}`);
                         }
                     }
@@ -388,8 +386,7 @@
                     } else if (data.noItem) {
                         ChatBotSay(`@${user}, you do not have that item in your bag.`);
                     } else if (data.success) {
-                        const emojiMap = { potion: '🧪 Potion', shield: '🛡️ Shield', umbrella: '☔ Umbrella', 'rain-stone': '🌧️ Rain Stone', 'sun-stone': '☀️ Sun Stone', bomb: '💣 Bomb', 'shovel': '⛏️ Shovel' };
-                        const itemStr = emojiMap[matchedItem];
+                        const itemStr = formatLootItem(matchedItem);
                         ChatBotSay(`@${user} used their ${itemStr}!`);
                     }
                 })

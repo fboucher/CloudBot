@@ -322,6 +322,24 @@ isSameDay = function (d1, d2) {
 }
 
 
+LOOT_ITEM_DISPLAY = {
+    potion: '🧪 Potion',
+    shield: '🛡️ Shield',
+    umbrella: '☔ Umbrella',
+    'rain-stone': '🌧️ Rain Stone',
+    'sun-stone': '☀️ Sun Stone',
+    bomb: '💣 Bomb',
+    shovel: '⛏️ Shovel'
+};
+
+formatLootItem = function (item) {
+    if (item == null || item === '') return 'item';
+    return Object.prototype.hasOwnProperty.call(LOOT_ITEM_DISPLAY, item)
+        ? LOOT_ITEM_DISPLAY[item]
+        : String(item);
+};
+
+
 UserLanded = function (user, curScore) {
     if (isGameBot(user)) return;
 
@@ -361,8 +379,7 @@ UserLanded = function (user, curScore) {
             .then(res => res.json())
             .then(data => {
                 if (data.success && data.rolled) {
-                    const emojiMap = { potion: '🧪 Potion', shield: '🛡️ Shield', 'rain-stone': '🌧️ Rain Stone', 'sun-stone': '☀️ Sun Stone', bomb: '💣 Bomb' };
-                    const itemStr = emojiMap[data.item];
+                    const itemStr = formatLootItem(data.item);
                     setTimeout(() => {
                         ChatBotSay(`@${user} landed successfully and discovered a ${itemStr}!`);
                     }, 1500); // delay announcement slightly so high score party displays first
