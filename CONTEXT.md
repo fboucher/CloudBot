@@ -24,9 +24,11 @@ _Avoid_: Floating cloud, moving cloud
 
 **Knighting**: What a sub or resub triggers (`CloudFX.knighting` + `CloudSFX.knighting`). The title shown depends on cumulative months.
 
+**Royal decree**: What gifted subs trigger (`CloudFX.decree` + `CloudSFX.decree/seal/grandSeal`). `collectGift` in `index.html` gathers a mystery-gift bomb and its per-recipient events into one decree.
+
 **Treasure chest**: What a cheer triggers (`CloudFX.treasureChest` + `CloudSFX.treasure`). Loot scales with bits.
 
-**Celebration queue**: Raid, sub and cheer effects in `index.html` play one after another through `queueCelebration`.
+**Celebration queue**: Raid, sub, gifted-sub and cheer effects in `index.html` play one after another through `queueCelebration`.
 
 **Weather override**: A forced weather state (thunderstorm or rainbow sunshine) triggered by items (Rain Stone, Sun Stone), Chatacombs moments or the admin test buttons that temporarily supersedes dynamic weather tracking. Decays after a timeout and returns to message-velocity-based weather.
 

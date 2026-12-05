@@ -37,6 +37,7 @@ Currently Available Commands
 ### Twitch Events
 - **Raid**: A royal welcome for the raider: a trumpet fanfare, a "Hear ye! Hear ye! All hail" proclamation and a 20-second fireworks show ending with a crown-shaped burst. Test it from the admin page with **Royal Fireworks (Raid)**.
 - **Sub / resub**: A knighting ceremony: a pixel sword dubs the subscriber twice, then "Arise, <name>!" with a choir, god rays and a golden shower. Their title grows with their months: Squire (1), Knight (2+), Paladin (6+), Champion of the Realm (12+), Legend of the Realm (24+).
+- **Gifted subs**: A royal decree: a herald's trumpet call, a parchment scroll unrolls "By order of <gifter>", each recipient gets a wax seal, and the gifter earns a title by gift count: Benefactor (1), Patron of the Realm (5+), Guardian of the Realm (10+), Hand of the Crown (25+), Sovereign Benefactor (50+). Gift bombs are gathered into one decree (up to 32 names, then "...and N more").
 - **Cheer (bits)**: A treasure chest crashes down, rattles, bursts open and spills gold coins and gems. More bits, more loot; 1000+ bits adds god rays and a choir.
 - Raids, subs and cheers play one at a time, so a burst of events never piles up on screen.
 

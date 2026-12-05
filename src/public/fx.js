@@ -14,6 +14,7 @@
  *   dice(d1, d2, user) lightning(opts)
  *   fireworks(user, {viewers, duration, highlightAt, onLaunch, onBurst})
  *   knighting(user, {months, onTap}) treasureChest(user, {bits, onLand, onOpen, onClink})
+ *   decree(gifter, recipients, {count, lifetime, onSeal, onGrandSeal}) decreeDuration(count)
  */
 (function () {
     'use strict';
@@ -2908,5 +2909,123 @@
         return { landAt: LAND, openAt: OPEN };
     }
 
-    window.CloudFX = { potion, shield, umbrella, bomb, sunStone, rainStone, shovel, dice, lightning, fireworks, knighting, treasureChest };
+    // ======================================================================
+    // ROYAL DECREE - gifted subs: a parchment scroll unrolls, every recipient
+    // gets a wax seal, and the gifter earns a title
+    // ======================================================================
+    function benefactorTitle(n) {
+        if (n >= 50) return 'Sovereign Benefactor';
+        if (n >= 25) return 'Hand of the Crown';
+        if (n >= 10) return 'Guardian of the Realm';
+        if (n >= 5) return 'Patron of the Realm';
+        return 'Benefactor of the Realm';
+    }
+
+    const DECREE_MAX_NAMES = 32;
+    // seconds between two seals, so small and huge gift bombs both feel right
+    const decreeStep = (n) => clamp(4 / Math.max(1, n), 0.12, 0.6);
+    function decreeDuration(count) {
+        const shown = Math.min(DECREE_MAX_NAMES, Math.max(1, count));
+        return 2.2 + shown * decreeStep(shown) + 1.0 + 5.0;
+    }
+
+    function decree(gifter, recipients, opts = {}) {
+        setup();
+        const total = Math.max(recipients.length, parseInt(opts.count, 10) || 0, 1);
+        const lifetime = parseInt(opts.lifetime, 10) || 0;
+        const anonymous = !gifter || /^ananonymousgifter$/i.test(gifter);
+        const names = recipients.slice(0, DECREE_MAX_NAMES);
+        const hidden = total - names.length;
+        const step = decreeStep(names.length || 1);
+        const UNROLL = 2.2;
+        const sealAt = UNROLL + names.length * step + 0.4;
+        const END = decreeDuration(total);
+        const onSeal = opts.onSeal || (() => {});
+        const onGrandSeal = opts.onGrandSeal || (() => {});
+        vignette('royal', END * 1000);
+
+        const el = document.createElement('div');
+        el.className = 'fx-decree';
+        if (names.length > 12) el.classList.add('fx-decree--wide');
+        const mk = (parent, tag, cls, text) => {
+            const d = document.createElement(tag);
+            d.className = cls;
+            if (text != null) d.textContent = text;
+            parent.appendChild(d);
+            return d;
+        };
+        mk(el, 'div', 'fx-decree__roller');
+        const paper = mk(el, 'div', 'fx-decree__paper');
+        mk(el, 'div', 'fx-decree__roller');
+        mk(paper, 'div', 'fx-decree__title', 'Royal Decree');
+        const by = mk(paper, 'div', 'fx-decree__by');
+        by.appendChild(document.createTextNode('By order of '));
+        mk(by, 'span', 'fx-decree__gifter', anonymous ? 'a mysterious benefactor' : gifter);
+        by.appendChild(document.createTextNode(','));
+        mk(paper, 'div', 'fx-decree__rank', benefactorTitle(total));
+        mk(paper, 'div', 'fx-decree__text', total === 1 ? 'the following subject is welcomed into the Cloud Court:' : `these ${total} subjects are welcomed into the Cloud Court:`);
+        const list = mk(paper, 'div', 'fx-decree__names');
+        const rows = names.map(n => {
+            const row = mk(list, 'div', 'fx-decree__name');
+            mk(row, 'span', 'fx-decree__seal');
+            mk(row, 'span', 'fx-decree__who', n);
+            return row;
+        });
+        if (!names.length) {
+            const row = mk(list, 'div', 'fx-decree__name');
+            mk(row, 'span', 'fx-decree__seal');
+            mk(row, 'span', 'fx-decree__who', `${total} lucky ${total === 1 ? 'subject' : 'subjects'}`);
+            rows.push(row);
+        }
+        if (hidden > 0) mk(paper, 'div', 'fx-decree__more', `...and ${hidden} more`);
+        const foot = mk(paper, 'div', 'fx-decree__foot');
+        if (lifetime > total) mk(foot, 'div', 'fx-decree__lifetime', `${lifetime} gifts to the realm so far`);
+        const grand = mk(foot, 'div', 'fx-decree__grand-seal', '\u{1F451}');
+        document.body.appendChild(el);
+
+        const sparks = new Particles(), twinkles = new Particles();
+        const sparkle = sprites.sparkle();
+        const burstAt = (node, n, big) => {
+            const r = node.getBoundingClientRect();
+            const x = r.left + r.width / 2, y = r.top + r.height / 2;
+            for (let i = 0; i < n; i++) {
+                const a = rand(0, TAU), sp = rand(80, big ? 700 : 260);
+                sparks.emit({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, drag: 2.4, g: 150, life: rand(0.4, big ? 1.4 : 0.8), size: rand(5, big ? 14 : 9), color: pick(['255,215,110', '255,90,90', '255,245,210']), core: true });
+            }
+        };
+        let nextRow = 0, grandDone = false;
+        setTimeout(() => el.classList.add('fx-decree--open'), 50);
+        setTimeout(() => el.classList.add('fx-decree--out'), (END - 1.2) * 1000);
+        setTimeout(() => el.remove(), END * 1000);
+
+        add({
+            update(dt, t) {
+                while (nextRow < rows.length && t >= UNROLL + nextRow * step) {
+                    const row = rows[nextRow++];
+                    row.classList.add('fx-decree__name--sealed');
+                    onSeal(nextRow - 1);
+                    setTimeout(() => burstAt(row.querySelector('.fx-decree__seal'), 14, false), 180);
+                }
+                if (!grandDone && t >= sealAt) {
+                    grandDone = true;
+                    grand.classList.add('fx-decree__grand-seal--stamped');
+                    onGrandSeal(total);
+                    shake(8, 0.35);
+                    setTimeout(() => burstAt(grand, 70, true), 200);
+                }
+                if (grandDone && t < END - 1.5) {
+                    for (let i = count(8, dt); i > 0; i--) twinkles.emit({ x: rand(0, W), y: rand(0, H), life: rand(0.4, 0.9), sprite: sparkle });
+                }
+                sparks.update(dt); twinkles.update(dt);
+                return t < END || sparks.length;
+            },
+            draw(h, p) {
+                drawGlowParticles(h, sparks);
+                drawPixelParticles(p, twinkles);
+            }
+        });
+        return { duration: END, unrollAt: 0.1, sealAt, step, seals: rows.length };
+    }
+
+    window.CloudFX = { potion, shield, umbrella, bomb, sunStone, rainStone, shovel, dice, lightning, fireworks, knighting, treasureChest, decree, decreeDuration };
 })();

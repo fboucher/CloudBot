@@ -1377,3 +1377,201 @@ div.splat-toggle .splat {
     margin-top: 14px;
     color: #f4e9ff;
 }
+
+/* Royal decree (gifted subs) */
+.fx-decree {
+    position: fixed;
+    top: 6vh;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 10010;
+    pointer-events: none;
+    width: 640px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    filter: drop-shadow(0 18px 30px rgba(0, 0, 0, 0.55));
+    animation: fxRoyalIn 0.6s ease-out both;
+}
+
+.fx-decree--wide {
+    width: 960px;
+}
+
+.fx-decree--out {
+    animation: fxRoyalOut 1.2s ease-in forwards;
+}
+
+.fx-decree__roller {
+    width: calc(100% + 40px);
+    height: 30px;
+    border-radius: 15px;
+    background: linear-gradient(180deg, #c58a4a 0%, #7a4522 60%, #4a260f 100%);
+    box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.25);
+    position: relative;
+    z-index: 1;
+}
+
+.fx-decree__paper {
+    width: 100%;
+    box-sizing: border-box;
+    max-height: 0;
+    overflow: hidden;
+    margin: -6px 0;
+    padding: 0 44px;
+    text-align: center;
+    background:
+        radial-gradient(ellipse at center, rgba(255, 248, 225, 0) 55%, rgba(150, 100, 40, 0.35) 100%),
+        linear-gradient(180deg, #f6e7c1 0%, #efd9a7 100%);
+    color: #3b2208;
+    font-family: 'VT323', monospace;
+    transition: max-height 1.8s cubic-bezier(.3, .1, .3, 1), padding 1.8s;
+}
+
+.fx-decree--open .fx-decree__paper {
+    max-height: 90vh;
+    padding: 26px 44px 22px;
+}
+
+.fx-decree__title {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 30px;
+    color: #7b1020;
+    text-transform: uppercase;
+    letter-spacing: 3px;
+    text-shadow: 2px 2px 0 rgba(242, 200, 75, 0.8);
+}
+
+.fx-decree__by {
+    font-size: 32px;
+    margin-top: 16px;
+}
+
+.fx-decree__gifter {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 22px;
+    color: #5a1a80;
+}
+
+.fx-decree__rank {
+    display: inline-block;
+    margin-top: 10px;
+    padding: 6px 14px;
+    font-family: 'Press Start 2P', monospace;
+    font-size: 14px;
+    color: #fff1a8;
+    background: linear-gradient(180deg, #7b2fb0 0%, #4a1572 100%);
+    border: 3px solid #c99a2e;
+    border-radius: 5px;
+    text-transform: uppercase;
+}
+
+.fx-decree__text {
+    font-size: 28px;
+    margin: 14px 0 10px;
+}
+
+.fx-decree__names {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 6px 18px;
+    justify-items: start;
+    text-align: left;
+}
+
+.fx-decree__name {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 30px;
+    opacity: 0;
+}
+
+.fx-decree__name--sealed {
+    opacity: 1;
+    transition: opacity 0.2s;
+}
+
+.fx-decree__who {
+    font-weight: bold;
+    color: #2a1705;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 230px;
+}
+
+.fx-decree__seal {
+    flex: none;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #e0414f 0%, #a3121f 60%, #6d0a14 100%);
+    box-shadow: 0 0 0 3px rgba(163, 18, 31, 0.35), inset 0 0 0 3px rgba(0, 0, 0, 0.15);
+}
+
+.fx-decree__name--sealed .fx-decree__seal {
+    animation: fxSealStamp 0.35s cubic-bezier(.5, 0, .7, 1.6) both;
+}
+
+.fx-decree__more {
+    font-size: 28px;
+    margin-top: 8px;
+    font-style: italic;
+}
+
+.fx-decree__foot {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin-top: 12px;
+}
+
+.fx-decree__lifetime {
+    font-size: 24px;
+    color: #6b4a1a;
+}
+
+.fx-decree__grand-seal {
+    width: 84px;
+    height: 84px;
+    margin-top: 8px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 40px;
+    background: radial-gradient(circle at 35% 35%, #e0414f 0%, #a3121f 60%, #6d0a14 100%);
+    box-shadow: 0 0 0 6px rgba(163, 18, 31, 0.35), inset 0 0 0 5px rgba(0, 0, 0, 0.18);
+    opacity: 0;
+}
+
+.fx-decree__grand-seal--stamped {
+    animation: fxSealStamp 0.4s cubic-bezier(.5, 0, .7, 1.6) both;
+}
+
+@keyframes fxSealStamp {
+    0% { transform: scale(3) rotate(-20deg); opacity: 0; }
+    60% { transform: scale(0.85) rotate(4deg); opacity: 1; }
+    100% { transform: scale(1) rotate(0); opacity: 1; }
+}
+
+/* big gift bombs: smaller names in more columns so the scroll fits the screen */
+.fx-decree--wide .fx-decree__names {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 2px 14px;
+}
+
+.fx-decree--wide .fx-decree__name {
+    font-size: 22px;
+    gap: 6px;
+}
+
+.fx-decree--wide .fx-decree__seal {
+    width: 18px;
+    height: 18px;
+}
+
+.fx-decree--wide .fx-decree__who {
+    max-width: 190px;
+}

@@ -9,6 +9,7 @@
  *   knighting(taps, ariseAt)          sword shing, taps, choir and harp for CloudFX.knighting
  *   treasure(landAt, openAt, bits)    thud, rattle, creak and sparkle run for CloudFX.treasureChest
  *   clink(isCoin)                     a coin or gem bouncing
+ *   decree() seal(i) grandSeal(total) herald call, wax seals and final seal for CloudFX.decree
  */
 (function () {
     'use strict';
@@ -442,5 +443,65 @@
         });
     }
 
-    window.CloudSFX = { fanfare, launch, burst, knighting, treasure, clink };
+    // ---------- royal decree (gifted subs) ----------
+    function unroll(t, dur) {
+        const n = noise(t, dur);
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.Q.value = 1.5;
+        bp.frequency.setValueAtTime(900, t);
+        bp.frequency.linearRampToValueAtTime(2200, t + dur);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, t);
+        for (let k = 0; k < dur; k += 0.05) g.gain.linearRampToValueAtTime(rand(0.05, 0.16), t + k);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        n.connect(bp); bp.connect(g);
+        out(g, 0, 0.3);
+    }
+
+    // herald's call, then the scroll unrolls
+    function decree() {
+        if (!audio()) return;
+        const t0 = ctx.currentTime + 0.05;
+        [[0, 67, 0.1], [0.13, 67, 0.1], [0.26, 72, 0.7]].forEach(([t, m, d]) => {
+            brass(t0 + t, m, d, 1, -0.15);
+            brass(t0 + t + 0.004, THIRD[m], d, 0.8, 0.15);
+        });
+        timpani(t0 + 0.26, 48, 0.8);
+        unroll(t0 + 0.9, 1.1);
+    }
+
+    let lastSeal = 0;
+    // a wax seal pressed onto parchment
+    function seal(i = 0) {
+        if (!audio()) return;
+        const t = ctx.currentTime;
+        if (t - lastSeal < 0.08) return;
+        lastSeal = t;
+        const o = ctx.createOscillator();
+        o.frequency.setValueAtTime(160, t + 0.17);
+        o.frequency.exponentialRampToValueAtTime(60, t + 0.3);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.setValueAtTime(0.45, t + 0.17);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
+        o.connect(g); o.start(t + 0.16); o.stop(t + 0.4);
+        out(g, 0, 0.3);
+        // a little rising pluck per name, climbing the scale
+        const scale = [72, 74, 76, 79, 81, 84, 86, 88, 91, 93];
+        pluck(t + 0.18, scale[i % scale.length], 0.6);
+    }
+
+    function grandSeal(total = 1) {
+        if (!audio()) return;
+        const t = ctx.currentTime + 0.18;
+        thud(t);
+        timpani(t, 36, 1.1);
+        cymbal(t, 0.9);
+        choir(t + 0.05, [48, 55, 60, 64, 67, 72], total >= 10 ? 2.6 : 1.8, 0.9);
+        brass(t + 0.05, 72, 1.4, 0.8, -0.2);
+        brass(t + 0.05, 76, 1.4, 0.7, 0.2);
+    }
+
+    window.CloudSFX = { fanfare, launch, burst, knighting, treasure, clink, decree, seal, grandSeal };
 })();
