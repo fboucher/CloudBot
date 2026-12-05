@@ -12,6 +12,7 @@
  *   potion(user, {amount}) shield(user) umbrella(user) bomb(user, {onExplode})
  *   sunStone(user, {onBurst}) rainStone(user, {onStrike}) shovel(user, {onFirstSplat})
  *   dice(d1, d2, user) lightning(opts)
+ *   fireworks(user, {viewers, duration, highlightAt, onLaunch, onBurst})
  */
 (function () {
     'use strict';
@@ -2278,5 +2279,288 @@
         }
     }
 
-    window.CloudFX = { potion, shield, umbrella, bomb, sunStone, rainStone, shovel, dice, lightning };
+    // ======================================================================
+    // FIREWORKS - realistic royal fireworks show (raids): rockets, many burst
+    // types, glitter, smoke, a royal proclamation and a crown-shaped finale
+    // ======================================================================
+    const FW = {
+        gold: '255,200,80', purple: '185,110,255', crimson: '255,60,90', blue: '80,150,255',
+        white: '255,250,240', emerald: '80,255,150', silver: '210,225,255', pink: '255,120,210'
+    };
+    const FW_PALETTES = [
+        ['gold'], ['purple', 'gold'], ['crimson', 'gold'], ['blue', 'silver'], ['emerald', 'white'],
+        ['pink', 'purple'], ['white'], ['crimson', 'white', 'blue'], ['purple'], ['gold', 'white']
+    ].map(p => p.map(c => FW[c]));
+    const FW_KINDS = ['peony', 'peony', 'chrysanthemum', 'willow', 'ring', 'crossette', 'palm', 'strobe', 'double'];
+
+    // points spread evenly along a crown outline (unit size, centred)
+    function crownPoints(n) {
+        const outline = [[-1, 0.55], [-1, -0.7], [-0.5, -0.05], [0, -1], [0.5, -0.05], [1, -0.7], [1, 0.55], [-1, 0.55]];
+        const segs = [];
+        let total = 0;
+        for (let i = 1; i < outline.length; i++) {
+            const [ax, ay] = outline[i - 1], [bx, by] = outline[i];
+            const len = Math.hypot(bx - ax, by - ay);
+            segs.push([ax, ay, bx, by, len]);
+            total += len;
+        }
+        const pts = [];
+        for (let i = 0; i < n; i++) {
+            let d = (i / n) * total;
+            for (const [ax, ay, bx, by, len] of segs) {
+                if (d <= len) { pts.push([lerp(ax, bx, d / len), lerp(ay, by, d / len)]); break; }
+                d -= len;
+            }
+        }
+        return pts;
+    }
+
+    // "Hear ye! Hear ye! All hail <user>" heraldic card
+    function proclaim(user, viewers, duration) {
+        const el = document.createElement('div');
+        el.className = 'fx-royal';
+        const line = (cls, text) => {
+            const d = document.createElement('div');
+            d.className = `fx-royal__${cls}`;
+            d.textContent = text;
+            el.appendChild(d);
+        };
+        line('herald', 'Hear ye! Hear ye!');
+        line('crown', '\u{1F451}');
+        line('title', 'All hail');
+        line('name', user || 'the raiders');
+        if (viewers > 0) line('court', `and a royal court of ${viewers} ${viewers === 1 ? 'raider' : 'raiders'}`);
+        document.body.appendChild(el);
+        setTimeout(() => el.classList.add('fx-royal--out'), Math.max(3000, duration - 1500));
+        setTimeout(() => el.remove(), duration + 500);
+    }
+
+    function fireworks(user, opts = {}) {
+        setup();
+        const duration = opts.duration || 22;
+        const highlightAt = opts.highlightAt || 3.5;
+        const viewers = Math.max(0, parseInt(opts.viewers, 10) || 0);
+        const onLaunch = opts.onLaunch || (() => {});
+        const onBurst = opts.onBurst || (() => {});
+        proclaim(user, viewers, duration * 1000);
+        vignette('royal', duration * 1000);
+
+        const rockets = [], flashes = [], pending = [];
+        const stars = new Particles(), glitter = new Particles(), smoke = new Particles();
+        const schedule = [];
+        const FLIGHT = 1.15;
+        const finaleStart = duration - 6;
+
+        // plan the show: every entry is a rocket launch time
+        const plan = (at, o) => schedule.push(Object.assign({ at, flight: FLIGHT }, o));
+        // opening salute: rockets in pairs from both sides while the trumpets play
+        [0.1, 0.55, 1.0, 1.45].forEach((at, i) => {
+            const y = H * (0.42 - i * 0.05), kind = i % 2 ? 'ring' : 'peony', pal = i % 2 ? [FW.purple] : [FW.gold];
+            plan(at, { x: W * (0.1 + i * 0.06), tx: W * (0.14 + i * 0.07), ty: y, kind, palette: pal });
+            plan(at, { x: W * (0.9 - i * 0.06), tx: W * (0.86 - i * 0.07), ty: y, kind, palette: pal });
+        });
+        // the big one lands on the fanfare's final chord
+        plan(highlightAt - FLIGHT, { x: W / 2, tx: W / 2, ty: H * 0.3, kind: 'chrysanthemum', palette: [FW.gold], scale: 1.7 });
+        plan(highlightAt - FLIGHT + 0.05, { x: W * 0.3, tx: W * 0.22, ty: H * 0.36, kind: 'double', palette: [FW.crimson, FW.gold], scale: 1.2 });
+        plan(highlightAt - FLIGHT + 0.05, { x: W * 0.7, tx: W * 0.78, ty: H * 0.36, kind: 'double', palette: [FW.blue, FW.silver], scale: 1.2 });
+        // main show, building up
+        for (let t = highlightAt + 0.4; t < finaleStart; t += rand(0.18, 0.55) * lerp(1.3, 0.6, (t - highlightAt) / (finaleStart - highlightAt))) {
+            plan(t, {});
+        }
+        // finale barrage
+        for (let t = finaleStart; t < duration - 2.5; t += rand(0.06, 0.16)) plan(t, { scale: rand(0.9, 1.3) });
+        // curtain of gold willows, then the crown
+        for (let i = 0; i < 7; i++) plan(duration - 3.6 + i * 0.05, { x: W * (0.08 + i * 0.14), tx: W * (0.08 + i * 0.14), ty: H * rand(0.18, 0.28), kind: 'willow', palette: [FW.gold] });
+        plan(duration - 3.0, { x: W / 2, tx: W / 2, ty: H * 0.38, kind: 'crown', palette: [FW.gold], scale: 1.6, flight: 1.4 });
+        schedule.sort((a, b) => a.at - b.at);
+
+        function star(o) {
+            stars.emit(Object.assign({ drag: 1.5, g: 110, life: rand(1.3, 2.1), w: 2.4, size: 9, alpha: 1, seed: Math.random() * 10 }, o));
+        }
+
+        function burst(r) {
+            const { x, y } = r, s = r.scale || 1, kind = r.kind, pal = r.palette;
+            const col = () => pick(pal);
+            flashes.push({ x, y, t: 0, r: 320 * s, color: pal[0] });
+            for (let i = 0; i < 4; i++) {
+                smoke.emit({ x: x + rand(-60, 60) * s, y: y + rand(-60, 60) * s, vx: rand(-12, 12), vy: rand(-10, 5), size: rand(70, 130) * s, grow: 18, life: rand(3, 5), alpha: 0.06, variant: randInt(0, 2) });
+            }
+            // projected sphere: denser at the rim like a real shell
+            const sphere = (n, speed, o = {}) => {
+                for (let i = 0; i < n; i++) {
+                    const a = rand(0, TAU), z = rand(-1, 1), sp = speed * Math.sqrt(1 - z * z) * rand(0.92, 1.05);
+                    star(Object.assign({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, color: col() }, o));
+                }
+            };
+            switch (kind) {
+                case 'chrysanthemum':
+                    sphere(Math.round(130 * s), 520 * s, { trail: 30, life: rand(1.8, 2.4) });
+                    break;
+                case 'willow':
+                    sphere(Math.round(90 * s), 420 * s, { trail: 34, drag: 2.4, g: 70, life: rand(3.2, 4.2), w: 1.8, size: 7, color: FW.gold });
+                    break;
+                case 'ring': {
+                    const n = Math.round(70 * s), sp = 430 * s, tilt = rand(0.35, 1), rot = rand(0, TAU);
+                    for (let i = 0; i < n; i++) {
+                        const a = (i / n) * TAU, cx0 = Math.cos(a) * sp, cy0 = Math.sin(a) * sp * tilt;
+                        star({ x, y, vx: cx0 * Math.cos(rot) - cy0 * Math.sin(rot), vy: cx0 * Math.sin(rot) + cy0 * Math.cos(rot), color: col() });
+                    }
+                    sphere(12, 80, { color: FW.white, life: 0.9 });
+                    break;
+                }
+                case 'crossette':
+                    for (let i = 0; i < 8; i++) {
+                        const a = (i / 8) * TAU + rand(-0.1, 0.1);
+                        star({ x, y, vx: Math.cos(a) * 380 * s, vy: Math.sin(a) * 380 * s, color: col(), life: 0.75, size: 13, w: 3, trail: 25, split: true });
+                    }
+                    break;
+                case 'palm':
+                    for (let i = 0; i < 8; i++) {
+                        const a = (i / 8) * TAU + rand(-0.15, 0.15);
+                        star({ x, y, vx: Math.cos(a) * 470 * s, vy: Math.sin(a) * 470 * s - 60, color: FW.gold, g: 220, drag: 1.2, life: rand(2, 2.6), size: 16, w: 4, trail: 60 });
+                    }
+                    sphere(40, 260 * s, { color: col() });
+                    break;
+                case 'strobe':
+                    sphere(Math.round(110 * s), 460 * s, { strobe: true, life: rand(1.8, 2.6), color: pick([FW.white, FW.silver, col()]) });
+                    break;
+                case 'double':
+                    sphere(Math.round(100 * s), 520 * s, { color: pal[0] });
+                    sphere(Math.round(50 * s), 250 * s, { color: pal[1] || FW.white });
+                    break;
+                case 'crown': {
+                    for (const [px, py] of crownPoints(Math.round(150 * s))) {
+                        star({ x, y, vx: px * 330 * s, vy: py * 330 * s, drag: 1.1, g: 30, life: 2.8, color: FW.gold, trail: 12 });
+                    }
+                    // jewels on the three points
+                    [[-1, -0.7, FW.crimson], [0, -1, FW.emerald], [1, -0.7, FW.blue]].forEach(([px, py, c]) => {
+                        star({ x, y, vx: px * 330 * s, vy: py * 330 * s, drag: 1.1, g: 30, life: 3, color: c, size: 34, w: 6 });
+                    });
+                    sphere(60, 140 * s, { color: FW.white, life: 1.6, strobe: true });
+                    shake(8, 0.5);
+                    break;
+                }
+                default: // peony
+                    sphere(Math.round(110 * s), 480 * s);
+            }
+            onBurst(kind, s);
+        }
+
+        let next = 0;
+        add({
+            update(dt, t) {
+                while (next < schedule.length && schedule[next].at <= t) {
+                    const r = Object.assign({}, schedule[next++]);
+                    if (r.x == null) {
+                        r.x = rand(W * 0.08, W * 0.92);
+                        r.tx = r.x + rand(-W * 0.06, W * 0.06);
+                        r.ty = rand(H * 0.12, H * 0.5);
+                    }
+                    r.kind = r.kind || pick(FW_KINDS);
+                    r.palette = r.palette || pick(FW_PALETTES);
+                    r.age = 0;
+                    rockets.push(r);
+                    onLaunch();
+                }
+                for (let i = rockets.length - 1; i >= 0; i--) {
+                    const r = rockets[i];
+                    r.age += dt;
+                    const k = clamp(r.age / r.flight);
+                    r.px = r.cx; r.py = r.cy;
+                    r.cx = lerp(r.x, r.tx, k) + Math.sin(r.age * 30) * 1.5;
+                    r.cy = lerp(H + 10, r.ty, easeOutCubic(k));
+                    if (glitter.length < 3000) {
+                        for (let j = count(90, dt); j > 0; j--) {
+                            glitter.emit({ x: r.cx + rand(-2, 2), y: r.cy, vx: rand(-25, 25), vy: rand(20, 90), g: 80, life: rand(0.3, 0.7), color: '255,190,120', alpha: 0.9 });
+                        }
+                    }
+                    if (k >= 1) {
+                        rockets.splice(i, 1);
+                        burst({ x: r.cx, y: r.cy, kind: r.kind, palette: r.palette, scale: r.scale });
+                    }
+                }
+                for (const p of stars.list) {
+                    if (p.trail && glitter.length < 3000 && p.age < p.life * 0.85) {
+                        for (let j = count(p.trail, dt); j > 0; j--) {
+                            glitter.emit({ x: p.x, y: p.y, vx: p.vx * 0.05 + rand(-12, 12), vy: p.vy * 0.05 + rand(-5, 20), g: 60, life: rand(0.4, 0.9), color: p.color === FW.gold ? '255,215,130' : p.color, alpha: 0.8 });
+                        }
+                    }
+                    if (p.split && p.age >= p.life - dt) {
+                        const base = Math.atan2(p.vy, p.vx);
+                        for (let j = 0; j < 4; j++) {
+                            const a = base + Math.PI / 4 + j * Math.PI / 2;
+                            pending.push({ x: p.x, y: p.y, vx: Math.cos(a) * 240, vy: Math.sin(a) * 240, color: p.color, life: rand(0.9, 1.3), w: 2, size: 8, trail: 12 });
+                        }
+                    }
+                }
+                stars.update(dt); glitter.update(dt); smoke.update(dt);
+                while (pending.length) star(pending.pop());
+                for (let i = flashes.length - 1; i >= 0; i--) {
+                    flashes[i].t += dt;
+                    if (flashes[i].t > 0.5) flashes.splice(i, 1);
+                }
+                return next < schedule.length || rockets.length || stars.length || glitter.length || flashes.length;
+            },
+            draw(h) {
+                // drifting smoke, lit faintly
+                for (const p of smoke.list) {
+                    const k = lifeOf(p);
+                    h.globalAlpha = p.alpha * Math.min(1, k * 6) * (1 - k);
+                    h.drawImage(smokeSprite('190,180,200', p.variant), p.x - p.size, p.y - p.size, p.size * 2, p.size * 2);
+                }
+                h.globalAlpha = 1;
+                h.globalCompositeOperation = 'lighter';
+                // the sky lights up with each burst
+                for (const f of flashes) {
+                    const a = 1 - f.t / 0.5;
+                    const g = h.createRadialGradient(f.x, f.y, 0, f.x, f.y, f.r * 2.4);
+                    g.addColorStop(0, `rgba(${f.color},${0.22 * a})`);
+                    g.addColorStop(1, `rgba(${f.color},0)`);
+                    h.fillStyle = g;
+                    h.fillRect(0, 0, W, H);
+                    drawGlow(h, f.color, f.x, f.y, f.r * (0.4 + f.t), a, true);
+                }
+                // rockets
+                for (const r of rockets) {
+                    if (r.px == null) continue;
+                    h.strokeStyle = 'rgba(255,220,170,0.9)';
+                    h.lineWidth = 3;
+                    h.lineCap = 'round';
+                    h.beginPath();
+                    h.moveTo(r.px, r.py + 14);
+                    h.lineTo(r.cx, r.cy);
+                    h.stroke();
+                    drawGlow(h, '255,200,140', r.cx, r.cy, 22, 0.9, true);
+                }
+                // glitter: hard twinkling points
+                for (const p of glitter.list) {
+                    const k = lifeOf(p);
+                    if (Math.random() < 0.25) continue;
+                    h.globalAlpha = p.alpha * (1 - k);
+                    h.fillStyle = `rgb(${p.color})`;
+                    h.fillRect(p.x - 1, p.y - 1, 2, 2);
+                }
+                h.globalAlpha = 1;
+                // stars: streak + glowing head
+                h.lineCap = 'round';
+                for (const p of stars.list) {
+                    const k = lifeOf(p);
+                    if (p.strobe && k > 0.35 && Math.floor(p.age * 14 + p.seed) % 2) continue;
+                    const fade = k < 0.7 ? 1 : 1 - (k - 0.7) / 0.3;
+                    const a = p.alpha * fade;
+                    h.strokeStyle = `rgba(${p.color},${a})`;
+                    h.lineWidth = p.w;
+                    h.beginPath();
+                    h.moveTo(p.x, p.y);
+                    h.lineTo(p.x - p.vx * 0.06, p.y - p.vy * 0.06);
+                    h.stroke();
+                    drawGlow(h, p.color, p.x, p.y, p.size * (k < 0.1 ? 1.6 : 1), a, true);
+                }
+                h.globalAlpha = 1;
+                h.globalCompositeOperation = 'source-over';
+            }
+        });
+    }
+
+    window.CloudFX = { potion, shield, umbrella, bomb, sunStone, rainStone, shovel, dice, lightning, fireworks };
 })();

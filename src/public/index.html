@@ -7,6 +7,7 @@
     <script src="/io/secret.js"></script>
     <script src="/public/cloudbot.js"></script>
     <script src="/public/fx.js"></script>
+    <script src="/public/sfx.js"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
@@ -695,9 +696,7 @@
         ComfyJS.onRaid = (user, viewers, extra) => {
             LogRaid(user, viewers);
             handleRaidShoutout(user, viewers);
-            if (ceebeeSettings.dynamic_weather_enabled) {
-                triggerThunderstorm();
-            }
+            triggerRaidCelebration(user, viewers);
         }
 
         ComfyJS.onSub = (user, message, subTierInfo, extra) => {
@@ -1072,6 +1071,18 @@
             }, durationMs);
         }
 
+        // Raids get a royal welcome: trumpet fanfare and a full fireworks show
+        function triggerRaidCelebration(user, viewers) {
+            console.log(`[Raid] Royal welcome for ${user} (${viewers} viewers)`);
+            const fanfare = CloudSFX.fanfare();
+            CloudFX.fireworks(user, {
+                viewers,
+                highlightAt: fanfare.finalAt,
+                onLaunch: CloudSFX.launch,
+                onBurst: CloudSFX.burst
+            });
+        }
+
         function triggerRainbowSunshine() {
             console.log("[Weather] Triggering Star Celebration!");
             weatherOverrideActive = true;
@@ -1219,6 +1230,9 @@
                     } else if (payload.event === 'dice_roll') {
                         console.log('Dice roll via SSE:', payload);
                         triggerDiceRoll(payload.d1, payload.d2);
+                    } else if (payload.event === 'test_raid') {
+                        console.log('Simulating raid via SSE:', payload);
+                        triggerRaidCelebration(payload.user || 'TestRaider', payload.viewers ?? 42);
                     } else if (payload.event === 'test_weather') {
                         console.log('Simulating weather event via SSE:', payload.type);
                         if (payload.type === 'thunderstorm') {

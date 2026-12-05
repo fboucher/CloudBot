@@ -459,7 +459,8 @@
                                 </div>
                                 <h6 class="text-light mb-2">Simulate Weather Events</h6>
                                 <div class="d-flex gap-2 mb-3 flex-wrap">
-                                    <button class="btn btn-outline-warning btn-sm" onclick="triggerTestWeather('thunderstorm')">⛈️ Thunderstorm (Raid)</button>
+                                    <button class="btn btn-outline-warning btn-sm" onclick="triggerTestRaid()">🎆 Royal Fireworks (Raid)</button>
+                                    <button class="btn btn-outline-warning btn-sm" onclick="triggerTestWeather('thunderstorm')">⛈️ Thunderstorm</button>
                                     <button class="btn btn-outline-warning btn-sm" onclick="triggerTestWeather('rainbow')">🌈 Rainbow Sunshine (Sub/Cheer)</button>
                                 </div>
                                 <h6 class="text-light mb-2">Simulate Chat Hype (MPM)</h6>
@@ -1950,6 +1951,22 @@
             } catch (err) {
                 console.error(err);
                 showFeedback('Failed to trigger dice roll');
+            }
+        }
+
+        async function triggerTestRaid() {
+            try {
+                const response = await fetch('/api/stream/overlay', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ event: 'test_raid', user: 'TestRaider', viewers: 42 })
+                });
+                if (response.ok) {
+                    showFeedback('Simulated raid: royal fireworks');
+                }
+            } catch (err) {
+                console.error(err);
+                showFeedback('Failed to trigger test raid');
             }
         }
 

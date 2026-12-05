@@ -408,13 +408,15 @@ describe('raid shoutout priority, cooldown, and deduplication (issue #167)', () 
         assert.equal(cardClasses.has('show'), false);
     });
 
-    test('index.html ComfyJS.onRaid triggers handleRaidShoutout while preserving LogRaid and thunderstorm weather', () => {
+    test('index.html ComfyJS.onRaid triggers handleRaidShoutout while preserving LogRaid and playing the royal welcome', () => {
         const indexHtml = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
         const raidMatch = indexHtml.match(/ComfyJS\.onRaid\s*=\s*\([^)]*\)\s*=>\s*\{[\s\S]*?\n\s*\}/);
         assert.ok(raidMatch, 'ComfyJS.onRaid handler should exist in index.html');
         const handlerBody = raidMatch[0];
         assert.ok(handlerBody.includes('LogRaid(user, viewers)'), 'ComfyJS.onRaid must preserve LogRaid');
         assert.ok(handlerBody.includes('handleRaidShoutout(user, viewers)'), 'ComfyJS.onRaid must trigger handleRaidShoutout');
-        assert.ok(handlerBody.includes('triggerThunderstorm()'), 'ComfyJS.onRaid must preserve triggerThunderstorm');
+        assert.ok(handlerBody.includes('triggerRaidCelebration(user, viewers)'), 'ComfyJS.onRaid must trigger the royal fireworks welcome');
+        assert.ok(!handlerBody.includes('triggerThunderstorm'), 'raids no longer trigger the thunderstorm');
+        assert.ok(indexHtml.includes('function triggerThunderstorm('), 'the thunderstorm effect stays available for other uses');
     });
 });

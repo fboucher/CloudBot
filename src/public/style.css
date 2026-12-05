@@ -1046,6 +1046,11 @@ div.splat-toggle .splat {
 .fx-vignette--potion { background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0) 45%, rgba(10, 70, 40, 0.45) 100%); }
 .fx-vignette--sun { background: radial-gradient(ellipse at center, rgba(255, 220, 140, 0.08) 30%, rgba(255, 150, 40, 0.4) 100%); }
 .fx-vignette--storm { background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0) 35%, rgba(5, 15, 45, 0.7) 100%); }
+.fx-vignette--royal {
+    background:
+        linear-gradient(180deg, rgba(10, 4, 35, 0.55) 0%, rgba(10, 4, 35, 0.2) 55%, rgba(0, 0, 0, 0) 80%),
+        radial-gradient(ellipse at center, rgba(0, 0, 0, 0) 45%, rgba(30, 6, 50, 0.5) 100%);
+}
 .fx-vignette--fail { background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0) 40%, rgba(120, 0, 0, 0.55) 100%); }
 
 @keyframes fxVignette {
@@ -1240,4 +1245,72 @@ div.splat-toggle .splat {
 @keyframes fxTagBlink {
     0% { opacity: 1; }
     100% { opacity: 0.55; }
+}
+
+/* Royal proclamation (raid fireworks) */
+.fx-royal {
+    position: fixed;
+    top: 9vh;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 10010;
+    pointer-events: none;
+    text-align: center;
+    font-family: 'Press Start 2P', monospace;
+    color: #fff;
+    text-shadow: 3px 3px 0 #000;
+    animation: fxRoyalIn 1s cubic-bezier(.2, 1.4, .4, 1) both;
+}
+
+.fx-royal--out {
+    animation: fxRoyalOut 1.2s ease-in forwards;
+}
+
+.fx-royal__herald {
+    font-size: 18px;
+    color: #e9d6ff;
+    letter-spacing: 2px;
+}
+
+.fx-royal__crown {
+    font-size: 64px;
+    margin: 10px 0 4px;
+    filter: drop-shadow(0 0 18px rgba(255, 200, 80, 0.9));
+    animation: fxRoyalCrown 2.4s ease-in-out infinite;
+}
+
+.fx-royal__title {
+    font-size: 26px;
+    color: #ffe066;
+    text-transform: uppercase;
+    letter-spacing: 6px;
+}
+
+.fx-royal__name {
+    font-size: 52px;
+    margin-top: 14px;
+    color: #ffd23f;
+    text-shadow: 4px 4px 0 #5a1a80, 0 0 24px rgba(255, 210, 63, 0.9), 0 0 60px rgba(185, 110, 255, 0.7);
+    white-space: nowrap;
+}
+
+.fx-royal__court {
+    font-size: 16px;
+    margin-top: 18px;
+    color: #f4e9ff;
+}
+
+@keyframes fxRoyalIn {
+    0% { transform: translateX(-50%) scale(0.2); opacity: 0; }
+    100% { transform: translateX(-50%) scale(1); opacity: 1; }
+}
+
+@keyframes fxRoyalOut {
+    0% { transform: translateX(-50%) scale(1); opacity: 1; }
+    100% { transform: translateX(-50%) translateY(-40px) scale(1.1); opacity: 0; }
+}
+
+@keyframes fxRoyalCrown {
+    0%, 100% { transform: translateY(0) rotate(-4deg); }
+    50% { transform: translateY(-8px) rotate(4deg); }
 }

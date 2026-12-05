@@ -34,6 +34,9 @@ Currently Available Commands
 - **!rain**: Summon dark storm clouds, animated rainfall, and rain sound effects.
 - **!sun**: Clear weather overrides and bring back the sunny sky.
 
+### Twitch Events
+- **Raid**: A royal welcome for the raider: a trumpet fanfare, a "Hear ye! Hear ye! All hail" proclamation and a 20-second fireworks show ending with a crown-shaped burst. Test it from the admin page with **Royal Fireworks (Raid)**.
+
 ### Sounds
 - **!bonjour**: Play sound "Bonjour Hi" (3 random variations; special "sir bonjour" variations for `@surlydev`).
 - **!bad**: Play sound "I have a bad feeling about this".
