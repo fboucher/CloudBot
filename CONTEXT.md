@@ -22,6 +22,12 @@ _Avoid_: Floating cloud, moving cloud
 
 **Royal welcome**: What a raid triggers: a synthesized trumpet fanfare (`sfx.js`) and a fireworks show with a "Hear ye! All hail <raider>" proclamation (`CloudFX.fireworks`). Not a weather state, so it plays even with dynamic weather off.
 
-**Weather override**: A forced weather state (thunderstorm or rainbow sunshine) triggered by Twitch events (sub, cheer), items (Rain Stone, Sun Stone) or Chatacombs moments that temporarily supersedes dynamic weather tracking. Decays after a timeout and returns to message-velocity-based weather.
+**Knighting**: What a sub or resub triggers (`CloudFX.knighting` + `CloudSFX.knighting`). The title shown depends on cumulative months.
 
-**Speed factors**: Canonical multiplier values. Normal = 1.0, light activity (10–25 MPM) = 0.5, high activity (≥25 MPM) = 0.12, thunderstorm = 0.08, sunshine (sub/cheer) = 1.8.
+**Treasure chest**: What a cheer triggers (`CloudFX.treasureChest` + `CloudSFX.treasure`). Loot scales with bits.
+
+**Celebration queue**: Raid, sub and cheer effects in `index.html` play one after another through `queueCelebration`.
+
+**Weather override**: A forced weather state (thunderstorm or rainbow sunshine) triggered by items (Rain Stone, Sun Stone), Chatacombs moments or the admin test buttons that temporarily supersedes dynamic weather tracking. Decays after a timeout and returns to message-velocity-based weather.
+
+**Speed factors**: Canonical multiplier values. Normal = 1.0, light activity (10–25 MPM) = 0.5, high activity (≥25 MPM) = 0.12, thunderstorm = 0.08, sunshine = 1.8.

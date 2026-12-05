@@ -6,6 +6,9 @@
  *                        Returns { finalAt } = seconds until the final chord.
  *   launch()             firework rocket whistle
  *   burst(kind, scale)   firework boom (+ crackle for glittery shells)
+ *   knighting(taps, ariseAt)          sword shing, taps, choir and harp for CloudFX.knighting
+ *   treasure(landAt, openAt, bits)    thud, rattle, creak and sparkle run for CloudFX.treasureChest
+ *   clink(isCoin)                     a coin or gem bouncing
  */
 (function () {
     'use strict';
@@ -249,5 +252,195 @@
         if (['willow', 'chrysanthemum', 'strobe', 'crown', 'palm'].includes(kind)) crackle(t + 0.5, 1.4, pan);
     }
 
-    window.CloudSFX = { fanfare, launch, burst };
+    // ---------- knighting ----------
+    // struck metal: inharmonic sine partials
+    function ting(t, f = 1800, vel = 1) {
+        [[1, 1], [2.76, 0.5], [5.4, 0.3], [8.93, 0.15]].forEach(([m, a]) => {
+            const o = ctx.createOscillator();
+            o.frequency.value = f * m;
+            const g = ctx.createGain();
+            g.gain.setValueAtTime(0.0001, t);
+            g.gain.exponentialRampToValueAtTime(0.12 * a * vel, t + 0.004);
+            g.gain.exponentialRampToValueAtTime(0.0001, t + 1.4 / Math.sqrt(m));
+            o.connect(g);
+            o.start(t);
+            o.stop(t + 1.5);
+            out(g, 0, 0.6);
+        });
+    }
+
+    function shing(t) {
+        const n = noise(t, 0.6);
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.Q.value = 6;
+        bp.frequency.setValueAtTime(2500, t);
+        bp.frequency.exponentialRampToValueAtTime(9000, t + 0.5);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(0.35, t + 0.05);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.6);
+        n.connect(bp); bp.connect(g);
+        out(g, 0, 0.5);
+        ting(t + 0.45, 2600, 0.6);
+    }
+
+    // a choir "aah": detuned saws through two vowel formants
+    function choir(t, midis, dur, vel = 1) {
+        const f1 = ctx.createBiquadFilter(), f2 = ctx.createBiquadFilter();
+        f1.type = f2.type = 'bandpass';
+        f1.frequency.value = 800; f1.Q.value = 5;
+        f2.frequency.value = 1150; f2.Q.value = 6;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(0.5 * vel, t + 0.7);
+        g.gain.setValueAtTime(0.5 * vel, t + dur);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 1.6);
+        f1.connect(g); f2.connect(g);
+        out(g, 0, 0.9);
+        const vib = ctx.createOscillator();
+        vib.frequency.value = 5;
+        vib.start(t); vib.stop(t + dur + 1.7);
+        for (const m of midis) {
+            for (const det of [-12, 0, 11]) {
+                const o = ctx.createOscillator();
+                o.type = 'sawtooth';
+                o.frequency.value = mtof(m);
+                o.detune.value = det + rand(-4, 4);
+                const d = ctx.createGain();
+                d.gain.value = mtof(m) * 0.006;
+                vib.connect(d); d.connect(o.frequency);
+                o.connect(f1); o.connect(f2);
+                o.start(t); o.stop(t + dur + 1.7);
+            }
+        }
+    }
+
+    // plucked harp/celesta note
+    function pluck(t, midi, vel = 1) {
+        const o = ctx.createOscillator();
+        o.type = 'triangle';
+        o.frequency.value = mtof(midi);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(0.14 * vel, t + 0.005);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 1.2);
+        o.connect(g);
+        o.start(t); o.stop(t + 1.3);
+        out(g, rand(-0.4, 0.4), 0.7);
+    }
+
+    // timeline matches CloudFX.knighting: sword at ~0.9s, taps at the given times, "Arise" at ariseAt
+    function knighting(taps = [1.6, 2.4], ariseAt = 3.0) {
+        if (!audio()) return;
+        const t0 = ctx.currentTime;
+        shing(t0 + 0.6);
+        taps.forEach(tp => ting(t0 + tp, 1900, 1));
+        const a = t0 + ariseAt;
+        timpani(a, 36, 1.1);
+        cymbal(a, 0.8);
+        choir(a, [48, 55, 60, 64, 67, 72], 2.2);
+        choir(a + 2.4, [53, 57, 60, 65, 69, 72], 0.9, 0.9);      // F major ...
+        choir(a + 3.4, [48, 55, 60, 64, 67, 76], 1.8, 1);       // ... back home to C
+        [60, 64, 67, 72, 76, 79, 84, 88, 91, 96].forEach((m, i) => pluck(a + 0.05 + i * 0.07, m, 0.9));
+        brass(a + 0.02, 72, 1.6, 0.8, -0.2);
+        brass(a + 0.02, 67, 1.6, 0.7, 0.2);
+    }
+
+    // ---------- treasure chest ----------
+    function thud(t) {
+        const o = ctx.createOscillator();
+        o.frequency.setValueAtTime(120, t);
+        o.frequency.exponentialRampToValueAtTime(40, t + 0.3);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.9, t);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.45);
+        o.connect(g); o.start(t); o.stop(t + 0.5);
+        out(g, 0, 0.3);
+        const n = noise(t, 0.25);
+        const lp = ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.value = 700;
+        const ng = ctx.createGain();
+        ng.gain.setValueAtTime(0.6, t);
+        ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.25);
+        n.connect(lp); lp.connect(ng);
+        out(ng, 0, 0.3);
+    }
+
+    // rattling lid then a wooden creak
+    function rattleCreak(t, dur) {
+        for (let k = 0; k < dur; k += rand(0.05, 0.09)) {
+            const n = noise(t + k, 0.03);
+            const bp = ctx.createBiquadFilter();
+            bp.type = 'bandpass';
+            bp.frequency.value = rand(500, 900);
+            const g = ctx.createGain();
+            g.gain.setValueAtTime(0.25 * (0.4 + k / dur), t + k);
+            g.gain.exponentialRampToValueAtTime(0.0001, t + k + 0.04);
+            n.connect(bp); bp.connect(g);
+            out(g, 0, 0.2);
+        }
+        const c = t + dur - 0.35;
+        const o = ctx.createOscillator();
+        o.type = 'sawtooth';
+        o.frequency.setValueAtTime(70, c);
+        o.frequency.linearRampToValueAtTime(140, c + 0.4);
+        const jit = ctx.createOscillator();
+        jit.type = 'square';
+        jit.frequency.value = 23;
+        const jg = ctx.createGain();
+        jg.gain.value = 30;
+        jit.connect(jg); jg.connect(o.frequency);
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.value = 900;
+        bp.Q.value = 3;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, c);
+        g.gain.exponentialRampToValueAtTime(0.35, c + 0.08);
+        g.gain.exponentialRampToValueAtTime(0.0001, c + 0.4);
+        o.connect(bp); bp.connect(g);
+        out(g, 0, 0.4);
+        o.start(c); o.stop(c + 0.45); jit.start(c); jit.stop(c + 0.45);
+    }
+
+    // timeline matches CloudFX.treasureChest: lands at landAt, opens at openAt
+    function treasure(landAt = 0.85, openAt = 2.3, bits = 100) {
+        if (!audio()) return;
+        const t0 = ctx.currentTime;
+        thud(t0 + landAt);
+        rattleCreak(t0 + landAt + 0.3, openAt - landAt - 0.3);
+        const o = t0 + openAt;
+        cymbal(o, 0.5);
+        // sparkling "treasure found" arpeggio, longer for bigger cheers
+        const run = [72, 76, 79, 84, 88, 91, 96, 100];
+        const n = bits >= 1000 ? 8 : bits >= 100 ? 6 : 4;
+        run.slice(0, n).forEach((m, i) => { pluck(o + i * 0.06, m, 1); ting(o + i * 0.06, mtof(m + 12), 0.25); });
+        if (bits >= 1000) {
+            choir(o + 0.4, [60, 64, 67, 72], 1.6, 0.8);
+            brass(o + 0.4, 72, 1.2, 0.8, 0);
+        }
+    }
+
+    let lastClink = 0;
+    function clink(isCoin = true) {
+        if (!audio()) return;
+        const t = ctx.currentTime;
+        if (t - lastClink < 0.03) return;
+        lastClink = t;
+        const f = isCoin ? rand(3200, 4800) : rand(2200, 3000);
+        [1, 1.48].forEach((m, i) => {
+            const o = ctx.createOscillator();
+            o.frequency.value = f * m;
+            const g = ctx.createGain();
+            g.gain.setValueAtTime(0.0001, t);
+            g.gain.exponentialRampToValueAtTime(i ? 0.03 : 0.05, t + 0.003);
+            g.gain.exponentialRampToValueAtTime(0.0001, t + rand(0.12, 0.25));
+            o.connect(g); o.start(t); o.stop(t + 0.3);
+            out(g, rand(-0.5, 0.5), 0.3);
+        });
+    }
+
+    window.CloudSFX = { fanfare, launch, burst, knighting, treasure, clink };
 })();

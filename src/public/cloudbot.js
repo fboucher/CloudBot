@@ -1295,7 +1295,6 @@ handleRaidShoutout = function (user, viewers) {
 LogSub = function (user, message, subTierInfo, streamMonths, cumulativeMonths) {
 
     cloud("Yeah");
-    playSound("yeah", SoundEnum.yeah);
     _streamSession.Subscribers.push(new Subscriber(user, streamMonths));
     SaveToFile(false);
 }

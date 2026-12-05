@@ -707,9 +707,7 @@
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ username: user.toLowerCase(), isSubscriber: true })
             }).catch(err => console.error("Error updating subscriber status:", err));
-            if (ceebeeSettings.dynamic_weather_enabled) {
-                triggerRainbowSunshine();
-            }
+            triggerSubKnighting(user, 1);
         }
 
         ComfyJS.onResub = (user, message, streamMonths, cumulativeMonths, subTierInfo, extra) => {
@@ -720,9 +718,7 @@
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ username: user.toLowerCase(), isSubscriber: true })
             }).catch(err => console.error("Error updating subscriber status:", err));
-            if (ceebeeSettings.dynamic_weather_enabled) {
-                triggerRainbowSunshine();
-            }
+            triggerSubKnighting(user, cumulativeMonths || streamMonths || 1);
         }
 
         ComfyJS.onHosted = (user, viewers, autohost, extra) => {
@@ -731,9 +727,7 @@
 
         ComfyJS.onCheer = (user, message, bits, flags, extra) => {
             LogCheer(user, message, bits, flags, extra);
-            if (ceebeeSettings.dynamic_weather_enabled && bits >= 100) {
-                triggerRainbowSunshine();
-            }
+            triggerCheerTreasure(user, bits);
         }
 
         //=====================================================
@@ -1071,16 +1065,51 @@
             }, durationMs);
         }
 
+        // Big Twitch moments (raid, sub, cheer) play one at a time so they never pile up
+        const celebrationQueue = [];
+        let celebrationPlaying = false;
+        function queueCelebration(play, durationMs) {
+            celebrationQueue.push({ play, durationMs });
+            if (!celebrationPlaying) playNextCelebration();
+        }
+        function playNextCelebration() {
+            const next = celebrationQueue.shift();
+            if (!next) { celebrationPlaying = false; return; }
+            celebrationPlaying = true;
+            try { next.play(); } catch (err) { console.error('Celebration error:', err); }
+            setTimeout(playNextCelebration, next.durationMs);
+        }
+
         // Raids get a royal welcome: trumpet fanfare and a full fireworks show
         function triggerRaidCelebration(user, viewers) {
-            console.log(`[Raid] Royal welcome for ${user} (${viewers} viewers)`);
-            const fanfare = CloudSFX.fanfare();
-            CloudFX.fireworks(user, {
-                viewers,
-                highlightAt: fanfare.finalAt,
-                onLaunch: CloudSFX.launch,
-                onBurst: CloudSFX.burst
-            });
+            queueCelebration(() => {
+                console.log(`[Raid] Royal welcome for ${user} (${viewers} viewers)`);
+                const fanfare = CloudSFX.fanfare();
+                CloudFX.fireworks(user, {
+                    viewers,
+                    highlightAt: fanfare.finalAt,
+                    onLaunch: CloudSFX.launch,
+                    onBurst: CloudSFX.burst
+                });
+            }, 23000);
+        }
+
+        // Subs and resubs are knighted: the sword dubs them, then "Arise!"
+        function triggerSubKnighting(user, months) {
+            queueCelebration(() => {
+                console.log(`[Sub] Knighting ${user} (${months} months)`);
+                const fx = CloudFX.knighting(user, { months });
+                CloudSFX.knighting(fx.taps, fx.ariseAt);
+            }, 11500);
+        }
+
+        // Cheers open a treasure chest; more bits, more loot
+        function triggerCheerTreasure(user, bits) {
+            queueCelebration(() => {
+                console.log(`[Cheer] Treasure chest for ${user} (${bits} bits)`);
+                const fx = CloudFX.treasureChest(user, { bits, onClink: CloudSFX.clink });
+                CloudSFX.treasure(fx.landAt, fx.openAt, bits);
+            }, 8500);
         }
 
         function triggerRainbowSunshine() {
@@ -1233,6 +1262,12 @@
                     } else if (payload.event === 'test_raid') {
                         console.log('Simulating raid via SSE:', payload);
                         triggerRaidCelebration(payload.user || 'TestRaider', payload.viewers ?? 42);
+                    } else if (payload.event === 'test_sub') {
+                        console.log('Simulating sub via SSE:', payload);
+                        triggerSubKnighting(payload.user || 'TestSubscriber', payload.months ?? 1);
+                    } else if (payload.event === 'test_cheer') {
+                        console.log('Simulating cheer via SSE:', payload);
+                        triggerCheerTreasure(payload.user || 'TestCheerer', payload.bits ?? 100);
                     } else if (payload.event === 'test_weather') {
                         console.log('Simulating weather event via SSE:', payload.type);
                         if (payload.type === 'thunderstorm') {

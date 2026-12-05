@@ -994,6 +994,7 @@ div.splat-toggle .splat {
 .fx-banner--sun { --fx-item: #ffd23f; }
 .fx-banner--storm { --fx-item: #9fd8ff; }
 .fx-banner--shovel { --fx-item: #d9a066; }
+.fx-banner--chest { --fx-item: #ffd23f; }
 
 @keyframes fxBannerIn {
     0% { transform: scale(0.3, 0.05); opacity: 0; }
@@ -1051,6 +1052,7 @@ div.splat-toggle .splat {
         linear-gradient(180deg, rgba(10, 4, 35, 0.55) 0%, rgba(10, 4, 35, 0.2) 55%, rgba(0, 0, 0, 0) 80%),
         radial-gradient(ellipse at center, rgba(0, 0, 0, 0) 45%, rgba(30, 6, 50, 0.5) 100%);
 }
+.fx-vignette--chest { background: radial-gradient(ellipse at 50% 80%, rgba(255, 200, 80, 0.08) 25%, rgba(40, 20, 0, 0.5) 100%); }
 .fx-vignette--fail { background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0) 40%, rgba(120, 0, 0, 0.55) 100%); }
 
 @keyframes fxVignette {
@@ -1313,4 +1315,65 @@ div.splat-toggle .splat {
 @keyframes fxRoyalCrown {
     0%, 100% { transform: translateY(0) rotate(-4deg); }
     50% { transform: translateY(-8px) rotate(4deg); }
+}
+
+/* Knighting ceremony (subs) */
+.fx-knight {
+    position: fixed;
+    top: 64vh;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 10010;
+    pointer-events: none;
+    text-align: center;
+    font-family: 'Press Start 2P', monospace;
+    color: #fff;
+    text-shadow: 3px 3px 0 #000;
+    white-space: nowrap;
+    animation: fxRoyalIn 0.8s ease-out both;
+}
+
+.fx-knight--arise {
+    animation: fxRoyalIn 0.6s cubic-bezier(.2, 1.6, .4, 1) both;
+}
+
+.fx-knight--out {
+    animation: fxRoyalOut 1.2s ease-in forwards;
+}
+
+.fx-knight__kneel {
+    font-size: 20px;
+    color: #e9d6ff;
+}
+
+.fx-knight__arise {
+    font-size: 24px;
+    color: #e9d6ff;
+    letter-spacing: 4px;
+}
+
+.fx-knight__name {
+    font-size: 50px;
+    margin-top: 14px;
+    color: #ffd23f;
+    text-shadow: 4px 4px 0 #5a1a80, 0 0 24px rgba(255, 210, 63, 0.9), 0 0 60px rgba(185, 110, 255, 0.7);
+}
+
+.fx-knight__rank {
+    display: inline-block;
+    font-size: 18px;
+    margin-top: 18px;
+    padding: 10px 20px;
+    color: #fff1a8;
+    background: linear-gradient(180deg, #7b2fb0 0%, #4a1572 100%);
+    border: 3px solid #f2c84b;
+    border-radius: 6px;
+    box-shadow: 0 0 0 3px #1b1430, 0 0 24px rgba(242, 200, 75, 0.6);
+    text-transform: uppercase;
+}
+
+.fx-knight__months {
+    font-size: 14px;
+    margin-top: 14px;
+    color: #f4e9ff;
 }
