@@ -51,7 +51,79 @@ try {
 const db = require('./db');
 const { createDungeon } = require('./dungeon');
 const app = express();
+const DEFAULT_SHOUTOUT_COOLDOWN_MS = 2 * 60 * 1000; // 2 minutes (matches Twitch Helix per-channel shoutout cooldown)
 const sessionMessageCounts = new Map();
+const sessionShoutedOutUsers = new Map();
+let shoutoutCooldownMs = DEFAULT_SHOUTOUT_COOLDOWN_MS;
+let lastShoutoutAt = 0;
+let shoutoutClock = () => Date.now();
+const shoutoutHooks = {
+    triggerTwitchHelixShoutout: (targetUsername) => triggerTwitchHelixShoutout(targetUsername)
+};
+
+function isShoutoutOnCooldown(now = shoutoutClock()) {
+    if (!lastShoutoutAt || shoutoutCooldownMs <= 0) {
+        return false;
+    }
+    return (now - lastShoutoutAt) < shoutoutCooldownMs;
+}
+
+function hasBeenShoutedOutInSession(sessionId, username) {
+    if (sessionId === null || sessionId === undefined || !username) {
+        return false;
+    }
+    const shoutedSet = sessionShoutedOutUsers.get(sessionId);
+    return shoutedSet ? shoutedSet.has(username) : false;
+}
+
+function markUserShoutedOut(sessionId, username) {
+    if (sessionId === null || sessionId === undefined || !username) {
+        return;
+    }
+    if (!sessionShoutedOutUsers.has(sessionId)) {
+        sessionShoutedOutUsers.set(sessionId, new Set());
+    }
+    sessionShoutedOutUsers.get(sessionId).add(username);
+}
+
+function clearSessionTracking(sessionId) {
+    sessionMessageCounts.delete(sessionId);
+    sessionShoutedOutUsers.delete(sessionId);
+    const numericId = Number(sessionId);
+    if (!Number.isNaN(numericId) && numericId !== sessionId) {
+        sessionMessageCounts.delete(numericId);
+        sessionShoutedOutUsers.delete(numericId);
+    }
+}
+
+const shoutoutState = {
+    DEFAULT_SHOUTOUT_COOLDOWN_MS,
+    getCooldownMs: () => shoutoutCooldownMs,
+    setCooldownMs: (ms) => {
+        shoutoutCooldownMs = Number.isFinite(Number(ms)) && Number(ms) >= 0
+            ? Number(ms)
+            : DEFAULT_SHOUTOUT_COOLDOWN_MS;
+    },
+    getLastShoutoutAt: () => lastShoutoutAt,
+    setClock: (clockFn) => {
+        shoutoutClock = typeof clockFn === 'function' ? clockFn : () => Date.now();
+    },
+    setHelixShoutoutHandler: (handlerFn) => {
+        shoutoutHooks.triggerTwitchHelixShoutout = typeof handlerFn === 'function'
+            ? handlerFn
+            : (targetUsername) => triggerTwitchHelixShoutout(targetUsername);
+    },
+    isOnCooldown: (now) => isShoutoutOnCooldown(now),
+    hasBeenShoutedOut: (sessionId, username) => hasBeenShoutedOutInSession(sessionId, sanitizeUsername(username)),
+    reset: () => {
+        sessionMessageCounts.clear();
+        sessionShoutedOutUsers.clear();
+        shoutoutCooldownMs = DEFAULT_SHOUTOUT_COOLDOWN_MS;
+        lastShoutoutAt = 0;
+        shoutoutClock = () => Date.now();
+        shoutoutHooks.triggerTwitchHelixShoutout = (targetUsername) => triggerTwitchHelixShoutout(targetUsername);
+    }
+};
 const port = 3000;
 const DEFAULT_GENERATED_DIR = path.join(__dirname, 'public', 'medias', 'generated');
 const FALLBACK_GENERATED_DIR = path.join('/tmp', 'cloudbot-generated');
@@ -367,6 +439,7 @@ app.post('/endstream', async (req, res) => {
     }
     try {
         await db.endStreamSession(req.body.sessionId);
+        clearSessionTracking(req.body.sessionId);
         console.log(`Stream session ended: ${req.body.sessionId}`);
         res.json({ msg: 'Stream ended.' });
     } catch (err) {
@@ -867,7 +940,7 @@ app.post('/api/stream/stop', async (req, res) => {
         const session = await db.getActiveSession();
         if (!session) return res.status(400).json({ error: 'No active session.' });
         await db.endStreamSession(session.id);
-        sessionMessageCounts.delete(session.id);
+        clearSessionTracking(session.id);
         broadcastSSE({ event: 'stream_stopped', sessionId: session.id });
         dungeon.setStream('ended');
         console.log(`Stream stopped: session=${session.id}`);
@@ -1230,7 +1303,14 @@ async function fetchTwitchStreamerInfo(username) {
     }
 }
 
-async function generateShoutoutMessage(username) {
+async function generateShoutoutMessage(username, options = {}) {
+    const isRaid = !!options.isRaid;
+    const viewerCount = Number.isFinite(Number(options.viewers)) ? Number(options.viewers) : null;
+    const fallbackMessage = isRaid
+        ? (viewerCount !== null && viewerCount > 0
+            ? `Thank you @${username} for raiding with a party of ${viewerCount}! Check out @${username} at https://www.twitch.tv/${username} - they are an awesome streamer!`
+            : `Thank you @${username} for the raid! Check out @${username} at https://www.twitch.tv/${username} - they are an awesome streamer!`)
+        : `Check out @${username} at https://www.twitch.tv/${username} - they are an awesome streamer!`;
     let shoutoutMessage = "";
     let profileImageUrl = "";
     let success = false;
@@ -1286,11 +1366,18 @@ async function generateShoutoutMessage(username) {
                 fullSystemPrompt += `\n\n--- Background Information ---\n${knowledgeContext}`;
             }
 
-            fullSystemPrompt += `\n\n[SYSTEM INSTRUCTION: A fellow Twitch streamer named @${username} is in the chat. Generate a warm, kind, and funny shoutout/introduction for them.\nRead the following details about @${username}:\n- About/Bio: "${bio}"\n- Titles of their last 5 streams:\n${streamTitlesSection}\n\nThe shoutout MUST contain:\n1. An invitation to follow them with the URL: https://www.twitch.tv/${username}\n2. A nice, uplifting, and funny description/introduction message based on their bio and/or their recent stream titles.\n\nSpeak as Ceebee. Do not include system metadata or refer to these instructions. Limit to 2-3 sentences.]`;
+            if (isRaid) {
+                const partyText = viewerCount !== null && viewerCount > 0
+                    ? ` with a raid party of ${viewerCount} viewer${viewerCount === 1 ? '' : 's'}`
+                    : '';
+                fullSystemPrompt += `\n\n[SYSTEM INSTRUCTION: A fellow Twitch streamer named @${username} just raided the channel${partyText}! Thank them warmly for the raid and generate a kind, uplifting, and funny shoutout/introduction for them.\nRead the following details about @${username}:\n- About/Bio: "${bio}"\n- Titles of their last 5 streams:\n${streamTitlesSection}\n\nThe shoutout MUST contain:\n1. A warm thank-you for the raid and an invitation to follow them with the URL: https://www.twitch.tv/${username}\n2. A nice, uplifting, and funny description/introduction message based on their bio and/or their recent stream titles.\n\nSpeak as Ceebee. Do not include system metadata or refer to these instructions. Limit to 2-3 sentences.]`;
+            } else {
+                fullSystemPrompt += `\n\n[SYSTEM INSTRUCTION: A fellow Twitch streamer named @${username} is in the chat. Generate a warm, kind, and funny shoutout/introduction for them.\nRead the following details about @${username}:\n- About/Bio: "${bio}"\n- Titles of their last 5 streams:\n${streamTitlesSection}\n\nThe shoutout MUST contain:\n1. An invitation to follow them with the URL: https://www.twitch.tv/${username}\n2. A nice, uplifting, and funny description/introduction message based on their bio and/or their recent stream titles.\n\nSpeak as Ceebee. Do not include system metadata or refer to these instructions. Limit to 2-3 sentences.]`;
+            }
 
             const messages = [
                 { role: 'system', content: fullSystemPrompt },
-                { role: 'user', content: `Please shoutout @${username}!` }
+                { role: 'user', content: isRaid ? `Please thank @${username} for the raid and give them a shoutout!` : `Please shoutout @${username}!` }
             ];
 
             const payload = {
@@ -1321,7 +1408,7 @@ async function generateShoutoutMessage(username) {
                     const data = await response.json();
                     shoutoutMessage = data.choices && data.choices[0] && data.choices[0].message
                         ? data.choices[0].message.content
-                        : `Check out @${username} at https://www.twitch.tv/${username} - they are an awesome streamer!`;
+                        : fallbackMessage;
                     success = true;
                     console.log(`[generateShoutoutMessage] AI shoutout generated successfully.`);
                 } else {
@@ -1339,7 +1426,7 @@ async function generateShoutoutMessage(username) {
     }
 
     if (!success) {
-        shoutoutMessage = `Check out @${username} at https://www.twitch.tv/${username} - they are an awesome streamer!`;
+        shoutoutMessage = fallbackMessage;
         console.log(`[generateShoutoutMessage] Using fallback shoutout message: ${shoutoutMessage}`);
     }
 
@@ -1478,7 +1565,7 @@ app.post('/api/chat-event', async (req, res) => {
         // 2. Check if there's an active session
         const session = await db.getActiveSession();
         if (!session) {
-            return res.json({ shouldGreet: false });
+            return res.json({ shouldGreet: false, shouldShoutout: false });
         }
 
         // Track message count for this user in the active session
@@ -1498,14 +1585,31 @@ app.post('/api/chat-event', async (req, res) => {
             await db.setParticipantSubscriberStatus(cleanUsername, true);
         }
 
-        if (currentCount === 2 && isRegular && isStreamer) {
-            console.log(`User ${cleanUsername} sent their 2nd message and is flagged as regular & streamer. Generating shoutout...`);
-            const shoutoutData = await generateShoutoutMessage(cleanUsername);
-            if (shoutoutData.success) {
-                shoutoutMessage = shoutoutData.shoutoutMessage;
-                profileImageUrl = shoutoutData.profileImageUrl;
-                shouldShoutout = true;
-                triggerTwitchHelixShoutout(cleanUsername).catch(err => console.error("Helix shoutout error:", err));
+        if (currentCount >= 2 && isRegular && isStreamer && !hasBeenShoutedOutInSession(session.id, cleanUsername)) {
+            if (isShoutoutOnCooldown()) {
+                console.log(`Suppressing auto-shoutout for ${cleanUsername} (message #${currentCount}): global shoutout cooldown active.`);
+            } else {
+                console.log(`User ${cleanUsername} (message #${currentCount}) is flagged as regular & streamer. Generating shoutout...`);
+                const previousLastShoutoutAt = lastShoutoutAt;
+                const reservationTime = shoutoutClock();
+                lastShoutoutAt = Math.max(lastShoutoutAt, reservationTime);
+                markUserShoutedOut(session.id, cleanUsername);
+                const shoutoutData = await generateShoutoutMessage(cleanUsername);
+                if (shoutoutData.success) {
+                    shoutoutMessage = shoutoutData.shoutoutMessage;
+                    profileImageUrl = shoutoutData.profileImageUrl;
+                    shouldShoutout = true;
+                    lastShoutoutAt = Math.max(lastShoutoutAt, shoutoutClock());
+                    shoutoutHooks.triggerTwitchHelixShoutout(cleanUsername).catch(err => console.error("Helix shoutout error:", err));
+                } else {
+                    if (lastShoutoutAt === reservationTime) {
+                        lastShoutoutAt = previousLastShoutoutAt;
+                    }
+                    const shoutedSet = sessionShoutedOutUsers.get(session.id);
+                    if (shoutedSet) {
+                        shoutedSet.delete(cleanUsername);
+                    }
+                }
             }
         }
 
@@ -1623,17 +1727,63 @@ app.post('/api/chat-event', async (req, res) => {
     }
 });
 
-app.post('/api/shoutout-demand', async (req, res) => {
-    const { username } = req.body || {};
-    if (!username) {
-        console.warn('[Manual Shoutout] Missing username in request body');
+app.post('/api/raid-event', async (req, res) => {
+    const { username, user, viewers } = req.body || {};
+    const cleanUsername = sanitizeUsername(username ?? user);
+    if (!cleanUsername) {
+        console.warn('[Raid Shoutout] Missing username in request body');
         return res.status(400).json({ error: 'Missing username.' });
     }
 
-    const trimmedUsername = username.trim().toLowerCase();
+    const parsedViewers = Number.isFinite(Number(viewers)) ? Number(viewers) : 0;
+    // Immediately start the global shoutout cooldown so incoming chat messages cannot hijack the raid shoutout
+    lastShoutoutAt = Math.max(lastShoutoutAt, shoutoutClock());
+    console.log(`[Raid Shoutout] Raid received from @${cleanUsername} with ${parsedViewers} viewer(s).`);
+
+    try {
+        const session = await db.getActiveSession();
+        if (session) {
+            markUserShoutedOut(session.id, cleanUsername);
+        }
+
+        const shoutoutData = await generateShoutoutMessage(cleanUsername, {
+            isRaid: true,
+            viewers: parsedViewers
+        });
+
+        lastShoutoutAt = Math.max(lastShoutoutAt, shoutoutClock());
+        shoutoutHooks.triggerTwitchHelixShoutout(cleanUsername).catch(err => console.error("Helix shoutout error:", err));
+
+        res.json({
+            shouldShoutout: true,
+            username: cleanUsername,
+            viewers: parsedViewers,
+            shoutoutMessage: shoutoutData.shoutoutMessage,
+            profileImageUrl: shoutoutData.profileImageUrl || ""
+        });
+    } catch (err) {
+        console.error('[Raid Shoutout] Error during processing:', err);
+        res.status(500).json({ error: 'Failed to process raid shoutout: ' + err.message });
+    }
+});
+
+app.post('/api/shoutout-demand', async (req, res) => {
+    const { username } = req.body || {};
+    const trimmedUsername = sanitizeUsername(username);
+    if (!trimmedUsername) {
+        console.warn('[Manual Shoutout] Missing username in request body');
+        return res.status(400).json({ error: 'Missing username.' });
+    }
+    lastShoutoutAt = Math.max(lastShoutoutAt, shoutoutClock());
+
+    // trimmedUsername already sanitized above
     console.log(`[Manual Shoutout] Requested for user: ${trimmedUsername}`);
 
     try {
+        const session = await db.getActiveSession();
+        if (session) {
+            markUserShoutedOut(session.id, trimmedUsername);
+        }
         console.log(`[Manual Shoutout] Calling generateShoutoutMessage for ${trimmedUsername}...`);
         const shoutoutData = await generateShoutoutMessage(trimmedUsername);
         console.log(`[Manual Shoutout] generateShoutoutMessage finished. Success = ${shoutoutData.success}`);
@@ -1646,7 +1796,8 @@ app.post('/api/shoutout-demand', async (req, res) => {
             timestamp: Date.now()
         };
 
-        triggerTwitchHelixShoutout(trimmedUsername).catch(err => console.error("Helix shoutout error:", err));
+        lastShoutoutAt = Math.max(lastShoutoutAt, shoutoutClock());
+        shoutoutHooks.triggerTwitchHelixShoutout(trimmedUsername).catch(err => console.error("Helix shoutout error:", err));
 
         console.log(`[Manual Shoutout] Triggered effect:`, currentEffect);
         res.json({ msg: 'Shoutout triggered.', effect: currentEffect });
@@ -2251,4 +2402,4 @@ if (require.main === module) {
     startServer();
 }
 
-module.exports = { app, dungeon };
+module.exports = { app, dungeon, shoutoutState };

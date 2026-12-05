@@ -284,20 +284,7 @@
                     cloud(data.isSubscriber ? "Thumbs-up" : "Hello");
                 }
                 if (data.shouldShoutout && data.shoutoutMessage) {
-                    CeebeeSay(data.shoutoutMessage);
-                    if (data.profileImageUrl) {
-                        const shoutoutCard = document.getElementById("streamerShoutoutCard");
-                        const avatarImg = document.getElementById("streamerAvatar");
-                        const nameDiv = document.getElementById("streamerCardName");
-                        if (shoutoutCard && avatarImg && nameDiv) {
-                            avatarImg.src = data.profileImageUrl;
-                            nameDiv.textContent = lowerUser;
-                            shoutoutCard.classList.add("show");
-                            setTimeout(() => {
-                                shoutoutCard.classList.remove("show");
-                            }, 5000);
-                        }
-                    }
+                    displayStreamerShoutout(lowerUser, data.shoutoutMessage, data.profileImageUrl);
                 }
             })
             .catch(err => console.error('Error reporting chat event:', err));
@@ -707,6 +694,7 @@
         //== 
         ComfyJS.onRaid = (user, viewers, extra) => {
             LogRaid(user, viewers);
+            handleRaidShoutout(user, viewers);
             if (ceebeeSettings.dynamic_weather_enabled) {
                 triggerThunderstorm();
             }

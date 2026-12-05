@@ -1241,6 +1241,56 @@ LogRaid = function (user, viewers) {
     SaveToFile(false);
 }
 
+let shoutoutCardTimeout = null;
+
+displayStreamerShoutout = function (username, shoutoutMessage, profileImageUrl) {
+    if (!shoutoutMessage) return;
+    ChatBotSay(shoutoutMessage);
+    if (typeof playSound === 'function' && typeof SoundEnum !== 'undefined' && SoundEnum.applause) {
+        playSound('applause', SoundEnum.applause);
+    }
+    const shoutoutCard = document.getElementById("streamerShoutoutCard");
+    const avatarImg = document.getElementById("streamerAvatar");
+    const nameDiv = document.getElementById("streamerCardName");
+    if (shoutoutCard && avatarImg && nameDiv) {
+        avatarImg.src = profileImageUrl || "/public/medias/logo_behind-my-cloud.png";
+        nameDiv.textContent = username || '';
+        shoutoutCard.classList.add("show");
+        if (shoutoutCardTimeout && typeof clearTimeout === 'function') {
+            clearTimeout(shoutoutCardTimeout);
+        }
+        shoutoutCardTimeout = setTimeout(() => {
+            shoutoutCard.classList.remove("show");
+            shoutoutCardTimeout = null;
+        }, 5000);
+    }
+};
+
+handleRaidShoutout = function (user, viewers) {
+    const cleanUser = sanitizeUsername(user);
+    if (!cleanUser) return Promise.resolve(null);
+
+    return fetch('/api/raid-event', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            username: cleanUser,
+            viewers: Number.isFinite(Number(viewers)) ? Number(viewers) : 0
+        })
+    })
+        .then(res => res.json())
+        .then(data => {
+            if (data && data.shouldShoutout && data.shoutoutMessage) {
+                displayStreamerShoutout(data.username || cleanUser, data.shoutoutMessage, data.profileImageUrl);
+            }
+            return data;
+        })
+        .catch(err => {
+            console.error('Error handling raid shoutout:', err);
+            return null;
+        });
+};
+
 
 LogSub = function (user, message, subTierInfo, streamMonths, cumulativeMonths) {
 
@@ -1718,21 +1768,7 @@ function handleEffect(effect) {
 
         case 'shoutout':
             if (effect.message) {
-                if (typeof CeebeeSay !== 'undefined') {
-                    CeebeeSay(effect.message);
-                }
-                playSound('applause', SoundEnum.applause);
-                const shoutoutCard = document.getElementById("streamerShoutoutCard");
-                const avatarImg = document.getElementById("streamerAvatar");
-                const nameDiv = document.getElementById("streamerCardName");
-                if (shoutoutCard && avatarImg && nameDiv) {
-                    avatarImg.src = effect.image || "/public/medias/logo_behind-my-cloud.png";
-                    nameDiv.textContent = effect.user;
-                    shoutoutCard.classList.add("show");
-                    setTimeout(() => {
-                        shoutoutCard.classList.remove("show");
-                    }, 5000);
-                }
+                displayStreamerShoutout(effect.user, effect.message, effect.image);
             }
             break;
 
