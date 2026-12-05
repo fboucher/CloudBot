@@ -12,6 +12,9 @@
  *   potion(user, {amount}) shield(user) umbrella(user) bomb(user, {onExplode})
  *   sunStone(user, {onBurst}) rainStone(user, {onStrike}) shovel(user, {onFirstSplat})
  *   dice(d1, d2, user) lightning(opts)
+ *   fireworks(user, {viewers, duration, highlightAt, onLaunch, onBurst})
+ *   knighting(user, {months, onTap}) treasureChest(user, {bits, onLand, onOpen, onClink})
+ *   decree(gifter, recipients, {count, lifetime, onSeal, onGrandSeal}) decreeDuration(count)
  */
 (function () {
     'use strict';
@@ -2278,5 +2281,751 @@
         }
     }
 
-    window.CloudFX = { potion, shield, umbrella, bomb, sunStone, rainStone, shovel, dice, lightning };
+    // ======================================================================
+    // FIREWORKS - realistic royal fireworks show (raids): rockets, many burst
+    // types, glitter, smoke, a royal proclamation and a crown-shaped finale
+    // ======================================================================
+    const FW = {
+        gold: '255,200,80', purple: '185,110,255', crimson: '255,60,90', blue: '80,150,255',
+        white: '255,250,240', emerald: '80,255,150', silver: '210,225,255', pink: '255,120,210'
+    };
+    const FW_PALETTES = [
+        ['gold'], ['purple', 'gold'], ['crimson', 'gold'], ['blue', 'silver'], ['emerald', 'white'],
+        ['pink', 'purple'], ['white'], ['crimson', 'white', 'blue'], ['purple'], ['gold', 'white']
+    ].map(p => p.map(c => FW[c]));
+    const FW_KINDS = ['peony', 'peony', 'chrysanthemum', 'willow', 'ring', 'crossette', 'palm', 'strobe', 'double'];
+
+    // points spread evenly along a crown outline (unit size, centred)
+    function crownPoints(n) {
+        const outline = [[-1, 0.55], [-1, -0.7], [-0.5, -0.05], [0, -1], [0.5, -0.05], [1, -0.7], [1, 0.55], [-1, 0.55]];
+        const segs = [];
+        let total = 0;
+        for (let i = 1; i < outline.length; i++) {
+            const [ax, ay] = outline[i - 1], [bx, by] = outline[i];
+            const len = Math.hypot(bx - ax, by - ay);
+            segs.push([ax, ay, bx, by, len]);
+            total += len;
+        }
+        const pts = [];
+        for (let i = 0; i < n; i++) {
+            let d = (i / n) * total;
+            for (const [ax, ay, bx, by, len] of segs) {
+                if (d <= len) { pts.push([lerp(ax, bx, d / len), lerp(ay, by, d / len)]); break; }
+                d -= len;
+            }
+        }
+        return pts;
+    }
+
+    // "Hear ye! Hear ye! All hail <user>" heraldic card
+    function proclaim(user, viewers, duration) {
+        const el = document.createElement('div');
+        el.className = 'fx-royal';
+        const line = (cls, text) => {
+            const d = document.createElement('div');
+            d.className = `fx-royal__${cls}`;
+            d.textContent = text;
+            el.appendChild(d);
+        };
+        line('herald', 'Hear ye! Hear ye!');
+        line('crown', '\u{1F451}');
+        line('title', 'All hail');
+        line('name', user || 'the raiders');
+        if (viewers > 0) line('court', `and a royal court of ${viewers} ${viewers === 1 ? 'raider' : 'raiders'}`);
+        document.body.appendChild(el);
+        setTimeout(() => el.classList.add('fx-royal--out'), Math.max(3000, duration - 1500));
+        setTimeout(() => el.remove(), duration + 500);
+    }
+
+    function fireworks(user, opts = {}) {
+        setup();
+        const duration = opts.duration || 22;
+        const highlightAt = opts.highlightAt || 3.5;
+        const viewers = Math.max(0, parseInt(opts.viewers, 10) || 0);
+        const onLaunch = opts.onLaunch || (() => {});
+        const onBurst = opts.onBurst || (() => {});
+        proclaim(user, viewers, duration * 1000);
+        vignette('royal', duration * 1000);
+
+        const rockets = [], flashes = [], pending = [];
+        const stars = new Particles(), glitter = new Particles(), smoke = new Particles();
+        const schedule = [];
+        const FLIGHT = 1.15;
+        const finaleStart = duration - 6;
+
+        // plan the show: every entry is a rocket launch time
+        const plan = (at, o) => schedule.push(Object.assign({ at, flight: FLIGHT }, o));
+        // opening salute: rockets in pairs from both sides while the trumpets play
+        [0.1, 0.55, 1.0, 1.45].forEach((at, i) => {
+            const y = H * (0.42 - i * 0.05), kind = i % 2 ? 'ring' : 'peony', pal = i % 2 ? [FW.purple] : [FW.gold];
+            plan(at, { x: W * (0.1 + i * 0.06), tx: W * (0.14 + i * 0.07), ty: y, kind, palette: pal });
+            plan(at, { x: W * (0.9 - i * 0.06), tx: W * (0.86 - i * 0.07), ty: y, kind, palette: pal });
+        });
+        // the big one lands on the fanfare's final chord
+        plan(highlightAt - FLIGHT, { x: W / 2, tx: W / 2, ty: H * 0.3, kind: 'chrysanthemum', palette: [FW.gold], scale: 1.7 });
+        plan(highlightAt - FLIGHT + 0.05, { x: W * 0.3, tx: W * 0.22, ty: H * 0.36, kind: 'double', palette: [FW.crimson, FW.gold], scale: 1.2 });
+        plan(highlightAt - FLIGHT + 0.05, { x: W * 0.7, tx: W * 0.78, ty: H * 0.36, kind: 'double', palette: [FW.blue, FW.silver], scale: 1.2 });
+        // main show, building up
+        for (let t = highlightAt + 0.4; t < finaleStart; t += rand(0.18, 0.55) * lerp(1.3, 0.6, (t - highlightAt) / (finaleStart - highlightAt))) {
+            plan(t, {});
+        }
+        // finale barrage
+        for (let t = finaleStart; t < duration - 2.5; t += rand(0.06, 0.16)) plan(t, { scale: rand(0.9, 1.3) });
+        // curtain of gold willows, then the crown
+        for (let i = 0; i < 7; i++) plan(duration - 3.6 + i * 0.05, { x: W * (0.08 + i * 0.14), tx: W * (0.08 + i * 0.14), ty: H * rand(0.18, 0.28), kind: 'willow', palette: [FW.gold] });
+        plan(duration - 3.0, { x: W / 2, tx: W / 2, ty: H * 0.38, kind: 'crown', palette: [FW.gold], scale: 1.6, flight: 1.4 });
+        schedule.sort((a, b) => a.at - b.at);
+
+        function star(o) {
+            stars.emit(Object.assign({ drag: 1.5, g: 110, life: rand(1.3, 2.1), w: 2.4, size: 9, alpha: 1, seed: Math.random() * 10 }, o));
+        }
+
+        function burst(r) {
+            const { x, y } = r, s = r.scale || 1, kind = r.kind, pal = r.palette;
+            const col = () => pick(pal);
+            flashes.push({ x, y, t: 0, r: 320 * s, color: pal[0] });
+            for (let i = 0; i < 4; i++) {
+                smoke.emit({ x: x + rand(-60, 60) * s, y: y + rand(-60, 60) * s, vx: rand(-12, 12), vy: rand(-10, 5), size: rand(70, 130) * s, grow: 18, life: rand(3, 5), alpha: 0.06, variant: randInt(0, 2) });
+            }
+            // projected sphere: denser at the rim like a real shell
+            const sphere = (n, speed, o = {}) => {
+                for (let i = 0; i < n; i++) {
+                    const a = rand(0, TAU), z = rand(-1, 1), sp = speed * Math.sqrt(1 - z * z) * rand(0.92, 1.05);
+                    star(Object.assign({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, color: col() }, o));
+                }
+            };
+            switch (kind) {
+                case 'chrysanthemum':
+                    sphere(Math.round(130 * s), 520 * s, { trail: 30, life: rand(1.8, 2.4) });
+                    break;
+                case 'willow':
+                    sphere(Math.round(90 * s), 420 * s, { trail: 34, drag: 2.4, g: 70, life: rand(3.2, 4.2), w: 1.8, size: 7, color: FW.gold });
+                    break;
+                case 'ring': {
+                    const n = Math.round(70 * s), sp = 430 * s, tilt = rand(0.35, 1), rot = rand(0, TAU);
+                    for (let i = 0; i < n; i++) {
+                        const a = (i / n) * TAU, cx0 = Math.cos(a) * sp, cy0 = Math.sin(a) * sp * tilt;
+                        star({ x, y, vx: cx0 * Math.cos(rot) - cy0 * Math.sin(rot), vy: cx0 * Math.sin(rot) + cy0 * Math.cos(rot), color: col() });
+                    }
+                    sphere(12, 80, { color: FW.white, life: 0.9 });
+                    break;
+                }
+                case 'crossette':
+                    for (let i = 0; i < 8; i++) {
+                        const a = (i / 8) * TAU + rand(-0.1, 0.1);
+                        star({ x, y, vx: Math.cos(a) * 380 * s, vy: Math.sin(a) * 380 * s, color: col(), life: 0.75, size: 13, w: 3, trail: 25, split: true });
+                    }
+                    break;
+                case 'palm':
+                    for (let i = 0; i < 8; i++) {
+                        const a = (i / 8) * TAU + rand(-0.15, 0.15);
+                        star({ x, y, vx: Math.cos(a) * 470 * s, vy: Math.sin(a) * 470 * s - 60, color: FW.gold, g: 220, drag: 1.2, life: rand(2, 2.6), size: 16, w: 4, trail: 60 });
+                    }
+                    sphere(40, 260 * s, { color: col() });
+                    break;
+                case 'strobe':
+                    sphere(Math.round(110 * s), 460 * s, { strobe: true, life: rand(1.8, 2.6), color: pick([FW.white, FW.silver, col()]) });
+                    break;
+                case 'double':
+                    sphere(Math.round(100 * s), 520 * s, { color: pal[0] });
+                    sphere(Math.round(50 * s), 250 * s, { color: pal[1] || FW.white });
+                    break;
+                case 'crown': {
+                    for (const [px, py] of crownPoints(Math.round(150 * s))) {
+                        star({ x, y, vx: px * 330 * s, vy: py * 330 * s, drag: 1.1, g: 30, life: 2.8, color: FW.gold, trail: 12 });
+                    }
+                    // jewels on the three points
+                    [[-1, -0.7, FW.crimson], [0, -1, FW.emerald], [1, -0.7, FW.blue]].forEach(([px, py, c]) => {
+                        star({ x, y, vx: px * 330 * s, vy: py * 330 * s, drag: 1.1, g: 30, life: 3, color: c, size: 34, w: 6 });
+                    });
+                    sphere(60, 140 * s, { color: FW.white, life: 1.6, strobe: true });
+                    shake(8, 0.5);
+                    break;
+                }
+                default: // peony
+                    sphere(Math.round(110 * s), 480 * s);
+            }
+            onBurst(kind, s);
+        }
+
+        let next = 0;
+        add({
+            update(dt, t) {
+                while (next < schedule.length && schedule[next].at <= t) {
+                    const r = Object.assign({}, schedule[next++]);
+                    if (r.x == null) {
+                        r.x = rand(W * 0.08, W * 0.92);
+                        r.tx = r.x + rand(-W * 0.06, W * 0.06);
+                        r.ty = rand(H * 0.12, H * 0.5);
+                    }
+                    r.kind = r.kind || pick(FW_KINDS);
+                    r.palette = r.palette || pick(FW_PALETTES);
+                    r.age = 0;
+                    rockets.push(r);
+                    onLaunch();
+                }
+                for (let i = rockets.length - 1; i >= 0; i--) {
+                    const r = rockets[i];
+                    r.age += dt;
+                    const k = clamp(r.age / r.flight);
+                    r.px = r.cx; r.py = r.cy;
+                    r.cx = lerp(r.x, r.tx, k) + Math.sin(r.age * 30) * 1.5;
+                    r.cy = lerp(H + 10, r.ty, easeOutCubic(k));
+                    if (glitter.length < 3000) {
+                        for (let j = count(90, dt); j > 0; j--) {
+                            glitter.emit({ x: r.cx + rand(-2, 2), y: r.cy, vx: rand(-25, 25), vy: rand(20, 90), g: 80, life: rand(0.3, 0.7), color: '255,190,120', alpha: 0.9 });
+                        }
+                    }
+                    if (k >= 1) {
+                        rockets.splice(i, 1);
+                        burst({ x: r.cx, y: r.cy, kind: r.kind, palette: r.palette, scale: r.scale });
+                    }
+                }
+                for (const p of stars.list) {
+                    if (p.trail && glitter.length < 3000 && p.age < p.life * 0.85) {
+                        for (let j = count(p.trail, dt); j > 0; j--) {
+                            glitter.emit({ x: p.x, y: p.y, vx: p.vx * 0.05 + rand(-12, 12), vy: p.vy * 0.05 + rand(-5, 20), g: 60, life: rand(0.4, 0.9), color: p.color === FW.gold ? '255,215,130' : p.color, alpha: 0.8 });
+                        }
+                    }
+                    if (p.split && p.age >= p.life - dt) {
+                        const base = Math.atan2(p.vy, p.vx);
+                        for (let j = 0; j < 4; j++) {
+                            const a = base + Math.PI / 4 + j * Math.PI / 2;
+                            pending.push({ x: p.x, y: p.y, vx: Math.cos(a) * 240, vy: Math.sin(a) * 240, color: p.color, life: rand(0.9, 1.3), w: 2, size: 8, trail: 12 });
+                        }
+                    }
+                }
+                stars.update(dt); glitter.update(dt); smoke.update(dt);
+                while (pending.length) star(pending.pop());
+                for (let i = flashes.length - 1; i >= 0; i--) {
+                    flashes[i].t += dt;
+                    if (flashes[i].t > 0.5) flashes.splice(i, 1);
+                }
+                return next < schedule.length || rockets.length || stars.length || glitter.length || flashes.length;
+            },
+            draw(h) {
+                // drifting smoke, lit faintly
+                for (const p of smoke.list) {
+                    const k = lifeOf(p);
+                    h.globalAlpha = p.alpha * Math.min(1, k * 6) * (1 - k);
+                    h.drawImage(smokeSprite('190,180,200', p.variant), p.x - p.size, p.y - p.size, p.size * 2, p.size * 2);
+                }
+                h.globalAlpha = 1;
+                h.globalCompositeOperation = 'lighter';
+                // the sky lights up with each burst
+                for (const f of flashes) {
+                    const a = 1 - f.t / 0.5;
+                    const g = h.createRadialGradient(f.x, f.y, 0, f.x, f.y, f.r * 2.4);
+                    g.addColorStop(0, `rgba(${f.color},${0.22 * a})`);
+                    g.addColorStop(1, `rgba(${f.color},0)`);
+                    h.fillStyle = g;
+                    h.fillRect(0, 0, W, H);
+                    drawGlow(h, f.color, f.x, f.y, f.r * (0.4 + f.t), a, true);
+                }
+                // rockets
+                for (const r of rockets) {
+                    if (r.px == null) continue;
+                    h.strokeStyle = 'rgba(255,220,170,0.9)';
+                    h.lineWidth = 3;
+                    h.lineCap = 'round';
+                    h.beginPath();
+                    h.moveTo(r.px, r.py + 14);
+                    h.lineTo(r.cx, r.cy);
+                    h.stroke();
+                    drawGlow(h, '255,200,140', r.cx, r.cy, 22, 0.9, true);
+                }
+                // glitter: hard twinkling points
+                for (const p of glitter.list) {
+                    const k = lifeOf(p);
+                    if (Math.random() < 0.25) continue;
+                    h.globalAlpha = p.alpha * (1 - k);
+                    h.fillStyle = `rgb(${p.color})`;
+                    h.fillRect(p.x - 1, p.y - 1, 2, 2);
+                }
+                h.globalAlpha = 1;
+                // stars: streak + glowing head
+                h.lineCap = 'round';
+                for (const p of stars.list) {
+                    const k = lifeOf(p);
+                    if (p.strobe && k > 0.35 && Math.floor(p.age * 14 + p.seed) % 2) continue;
+                    const fade = k < 0.7 ? 1 : 1 - (k - 0.7) / 0.3;
+                    const a = p.alpha * fade;
+                    h.strokeStyle = `rgba(${p.color},${a})`;
+                    h.lineWidth = p.w;
+                    h.beginPath();
+                    h.moveTo(p.x, p.y);
+                    h.lineTo(p.x - p.vx * 0.06, p.y - p.vy * 0.06);
+                    h.stroke();
+                    drawGlow(h, p.color, p.x, p.y, p.size * (k < 0.1 ? 1.6 : 1), a, true);
+                }
+                h.globalAlpha = 1;
+                h.globalCompositeOperation = 'source-over';
+            }
+        });
+    }
+
+    // ======================================================================
+    // KNIGHTING - subs: a pixel sword dubs the subscriber, then "Arise!"
+    // with a golden light shower
+    // ======================================================================
+    const royalSprites = {
+        sword: () => cached('sword', () => pixelSprite(14, 46, g => {
+            // hilt at the top, tip at the bottom
+            g.fillStyle = '#f2c84b'; g.fillRect(5, 0, 4, 4);           // pommel
+            g.fillStyle = '#d4202f'; g.fillRect(6, 1, 2, 2);           // ruby
+            g.fillStyle = '#5b2a86'; g.fillRect(6, 4, 2, 7);           // grip
+            g.fillStyle = '#8a4fc0'; g.fillRect(6, 5, 2, 1); g.fillRect(6, 8, 2, 1);
+            g.fillStyle = '#f2c84b'; g.fillRect(0, 11, 14, 3);         // crossguard
+            g.fillStyle = '#fff1a8'; g.fillRect(0, 11, 14, 1);
+            g.fillStyle = '#c9d4e3'; g.fillRect(5, 14, 4, 27);         // blade
+            g.beginPath(); g.moveTo(5, 41); g.lineTo(9, 41); g.lineTo(7, 46); g.closePath(); g.fill();
+            g.fillStyle = '#ffffff'; g.fillRect(5, 14, 1, 27);
+            g.fillStyle = '#8796ad'; g.fillRect(7, 15, 1, 24);         // fuller
+        }, '#1b1430')),
+        chest: () => cached('chest', () => pixelSprite(40, 22, g => {
+            g.fillStyle = '#7a4522'; g.fillRect(1, 0, 38, 22);
+            g.fillStyle = '#9c5b2e'; for (let y = 2; y < 22; y += 5) g.fillRect(1, y, 38, 2);
+            g.fillStyle = '#f2c84b'; g.fillRect(1, 0, 38, 2); g.fillRect(1, 20, 38, 2); g.fillRect(4, 0, 3, 22); g.fillRect(33, 0, 3, 22);
+            g.fillStyle = '#fff1a8'; g.fillRect(4, 0, 1, 22); g.fillRect(33, 0, 1, 22);
+            g.fillStyle = '#f2c84b'; g.fillRect(17, 0, 6, 8);          // lock plate
+            g.fillStyle = '#1b1430'; g.fillRect(19, 3, 2, 3);
+        }, '#1f0f06')),
+        lid: () => cached('lid', () => pixelSprite(40, 14, g => {
+            g.fillStyle = '#7a4522';
+            g.beginPath(); g.moveTo(1, 14); g.lineTo(1, 7); g.quadraticCurveTo(20, -5, 39, 7); g.lineTo(39, 14); g.closePath(); g.fill();
+            g.fillStyle = '#9c5b2e'; g.fillRect(1, 9, 38, 2);
+            g.fillStyle = '#f2c84b'; g.fillRect(1, 12, 38, 2); g.fillRect(4, 2, 3, 12); g.fillRect(33, 2, 3, 12); g.fillRect(17, 10, 6, 4);
+            g.fillStyle = '#fff1a8'; g.fillRect(4, 3, 1, 11); g.fillRect(33, 3, 1, 11);
+        }, '#1f0f06')),
+        lidInside: () => cached('lidIn', () => pixelSprite(40, 14, g => {
+            g.fillStyle = '#3d200d';
+            g.beginPath(); g.moveTo(1, 14); g.lineTo(1, 7); g.quadraticCurveTo(20, -5, 39, 7); g.lineTo(39, 14); g.closePath(); g.fill();
+            g.fillStyle = '#f2c84b'; g.fillRect(1, 12, 38, 2);
+        }, '#1f0f06')),
+        coin: () => cached('coin', () => pixelSprite(7, 7, g => {
+            g.fillStyle = '#e8a21c'; circle(g, 3.5, 3.5, 3.5);
+            g.fillStyle = '#ffd94a'; circle(g, 3.2, 3.2, 2.4);
+            g.fillStyle = '#fff6c8'; g.fillRect(2, 2, 1, 2);
+        }, '#5a3406')),
+        gem: (color) => cached('gem' + color, () => pixelSprite(7, 7, g => {
+            g.fillStyle = color;
+            g.beginPath(); g.moveTo(1, 2); g.lineTo(3.5, 0); g.lineTo(6, 2); g.lineTo(3.5, 7); g.closePath(); g.fill();
+            g.fillStyle = '#ffffff'; g.fillRect(2, 2, 1, 1);
+        }, '#140c1c')),
+    };
+
+    function knightRank(months) {
+        if (months >= 24) return 'Legend of the Realm';
+        if (months >= 12) return 'Champion of the Realm';
+        if (months >= 6) return 'Paladin of the Cloud';
+        if (months >= 2) return 'Knight of the Cloud';
+        return 'Squire of the Cloud';
+    }
+
+    function knighting(user, opts = {}) {
+        setup();
+        const months = Math.max(1, parseInt(opts.months, 10) || 1);
+        const onTap = opts.onTap || (() => {});
+        const ARISE = 3.0, END = 11;
+        const sword = royalSprites.sword(), S = 2;
+        const L = (sword.height - 4) * S * PX;          // hilt pivot to tip, screen px
+        const cx = W / 2;
+        vignette('royal', END * 1000);
+
+        // heraldic card
+        const card = document.createElement('div');
+        card.className = 'fx-knight';
+        const kneel = document.createElement('div');
+        kneel.className = 'fx-knight__kneel';
+        kneel.textContent = `${user} kneels before the crown...`;
+        card.appendChild(kneel);
+        document.body.appendChild(card);
+        setTimeout(() => {
+            card.innerHTML = '';
+            card.classList.add('fx-knight--arise');
+            const add2 = (cls, text) => { const d = document.createElement('div'); d.className = `fx-knight__${cls}`; d.textContent = text; card.appendChild(d); };
+            add2('arise', 'Arise,');
+            add2('name', user);
+            add2('rank', knightRank(months));
+            add2('months', months > 1 ? `${months} months of loyal service` : 'newly sworn to the realm');
+        }, ARISE * 1000);
+        setTimeout(() => card.classList.add('fx-knight--out'), (END - 1.6) * 1000);
+        setTimeout(() => card.remove(), END * 1000);
+
+        // sword choreography: hilt position and angle (0 = tip down, PI = tip up)
+        const keys = [
+            { t: 0, x: cx, y: -L - 80, a: 0 },
+            { t: 1.0, x: cx, y: H * 0.06, a: 0 },
+            { t: 1.6, x: cx + 40, y: H * 0.12, a: 0.55 },
+            { t: 2.0, x: cx, y: H * 0.05, a: 0 },
+            { t: 2.4, x: cx - 40, y: H * 0.12, a: -0.55 },
+            { t: ARISE, x: cx, y: H * 0.5, a: Math.PI },
+            { t: 9.3, x: cx, y: H * 0.48, a: Math.PI },
+            { t: 10.6, x: cx, y: -60, a: Math.PI }
+        ];
+        const pose = (t) => {
+            for (let i = 1; i < keys.length; i++) {
+                const k0 = keys[i - 1], k1 = keys[i];
+                if (t <= k1.t) {
+                    const k = easeInOutSine(phase(t, k0.t, k1.t));
+                    return { x: lerp(k0.x, k1.x, k), y: lerp(k0.y, k1.y, k), a: lerp(k0.a, k1.a, k) };
+                }
+            }
+            return keys[keys.length - 1];
+        };
+        const tip = (p) => ({ x: p.x - Math.sin(p.a) * L, y: p.y + Math.cos(p.a) * L });
+
+        const sparks = new Particles(), shower = new Particles(), twinkles = new Particles();
+        const sparkle = sprites.sparkle();
+        const taps = [1.6, 2.4];
+        let nextTap = 0, arisen = false, cur = pose(0);
+
+        add({
+            update(dt, t) {
+                cur = pose(t);
+                const tp = tip(cur);
+                if (nextTap < taps.length && t >= taps[nextTap]) {
+                    nextTap++;
+                    onTap();
+                    for (let i = 0; i < 40; i++) {
+                        const a = rand(0, TAU), sp = rand(150, 600);
+                        sparks.emit({ x: tp.x, y: tp.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, drag: 2.5, g: 300, life: rand(0.4, 0.9), size: rand(6, 12), color: '255,230,150', core: true });
+                    }
+                }
+                if (!arisen && t >= ARISE) {
+                    arisen = true;
+                    shake(6, 0.4);
+                    for (let i = 0; i < 70; i++) {
+                        const a = rand(0, TAU), sp = rand(200, 900);
+                        sparks.emit({ x: tp.x, y: tp.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, drag: 1.8, g: 200, life: rand(0.8, 1.6), size: rand(8, 16), color: pick(['255,220,120', '255,255,230', '200,160,255']), core: true });
+                    }
+                }
+                if (arisen && t < END - 2) {
+                    for (let i = count(70, dt); i > 0; i--) {
+                        shower.emit({ x: rand(0, W), y: -20, vx: rand(-30, 30), vy: rand(120, 320), life: rand(3, 5), size: rand(4, 9), color: pick(['255,215,110', '255,240,190', '255,190,80']), alpha: 0.9, core: true });
+                    }
+                    for (let i = count(12, dt); i > 0; i--) twinkles.emit({ x: rand(0, W), y: rand(0, H * 0.9), life: rand(0.4, 0.9), sprite: sparkle });
+                }
+                sparks.update(dt); shower.update(dt); twinkles.update(dt);
+                return t < END || sparks.length || shower.length;
+            },
+            draw(h, p, t) {
+                const tp = tip(cur);
+                const fade = 1 - phase(t, 9.6, 10.6);
+                h.globalCompositeOperation = 'lighter';
+                // heavenly light shaft on the kneeling subject, then god rays from the raised sword
+                const shaft = envelope(t, 0, 0.8, ARISE, ARISE + 0.6);
+                if (shaft > 0) {
+                    const gr = h.createLinearGradient(0, 0, 0, H);
+                    gr.addColorStop(0, `rgba(255,230,160,${0.35 * shaft})`);
+                    gr.addColorStop(1, 'rgba(255,230,160,0)');
+                    h.fillStyle = gr;
+                    h.beginPath();
+                    h.moveTo(cx - 120, 0); h.lineTo(cx + 120, 0); h.lineTo(cx + 320, H); h.lineTo(cx - 320, H);
+                    h.closePath(); h.fill();
+                }
+                if (arisen) {
+                    const ra = envelope(t, ARISE, ARISE + 0.3, 8.5, 10) * fade;
+                    drawRays(h, tp.x, tp.y, 14, t * 0.3, Math.hypot(W, H), W * 0.05, '255,225,150', 0.4 * ra);
+                    drawGlow(h, '255,240,200', tp.x, tp.y, 260, ra, true);
+                    const a = t - ARISE;
+                    if (a < 0.3) {
+                        h.fillStyle = `rgba(255,245,210,${0.6 * (1 - a / 0.3)})`;
+                        h.fillRect(0, 0, W, H);
+                    }
+                    if (a < 1.2) {
+                        const k = a / 1.2;
+                        h.strokeStyle = `rgba(255,220,140,${0.7 * (1 - k)})`;
+                        h.lineWidth = 30 * (1 - k) + 2;
+                        h.beginPath(); h.arc(tp.x, tp.y, easeOutCubic(k) * W * 0.6, 0, TAU); h.stroke();
+                    }
+                }
+                drawGlowParticles(h, shower);
+                drawGlowParticles(h, sparks);
+                // a glint sliding along the blade
+                const gk = (t * 0.7) % 1;
+                drawGlow(h, '255,255,255', lerp(cur.x, tp.x, 0.3 + gk * 0.7), lerp(cur.y, tp.y, 0.3 + gk * 0.7), 40, 0.8 * fade, true);
+                h.globalCompositeOperation = 'source-over';
+                p.globalAlpha = fade > 0.5 ? 1 : 0;
+                blitPxRot(p, sword, cur.x, cur.y, sword.width / 2, 2, cur.a, S);
+                p.globalAlpha = 1;
+                drawPixelParticles(p, twinkles);
+            }
+        });
+        return { ariseAt: ARISE, taps };
+    }
+
+    // ======================================================================
+    // TREASURE CHEST - cheers: a chest crashes down, rattles, bursts open and
+    // spills gold coins and gems; more bits = more loot
+    // ======================================================================
+    function treasureChest(user, opts = {}) {
+        setup();
+        const bits = Math.max(1, parseInt(opts.bits, 10) || 1);
+        const onLand = opts.onLand || (() => {});
+        const onOpen = opts.onOpen || (() => {});
+        const onClink = opts.onClink || (() => {});
+        const LAND = 0.85, OPEN = 2.3, END = 9;
+        const S = 2;
+        const chest = royalSprites.chest(), lid = royalSprites.lid(), lidIn = royalSprites.lidInside();
+        const chestW = chest.width * S * PX, chestH = chest.height * S * PX, lidH = lid.height * S * PX;
+        const cx = W / 2, floorY = H * 0.86;
+        const restY = floorY - chestH / 2;
+        const legendary = bits >= 1000;
+        const nCoins = Math.round(clamp(12 + Math.sqrt(bits) * 3, 15, 170));
+        const nGems = Math.min(30, Math.floor(bits / 50));
+        const coin = royalSprites.coin();
+        const gems = ['#ff3355', '#33ff88', '#3399ff', '#c070ff', '#ffffff'].map(c => royalSprites.gem(c));
+
+        banner('chest', user, 'cheered', `${bits} bits`, 6500);
+        vignette('chest', END * 1000);
+
+        const loot = new Particles(), dust = new Particles(), sparks = new Particles(), twinkles = new Particles();
+        const sparkle = sprites.sparkle();
+        let landed = false, opened = false, toSpill = 0, cy = -chestH;
+
+        function spill(n) {
+            for (let i = 0; i < n; i++) {
+                const isGem = Math.random() < nGems / (nCoins + nGems + 1);
+                loot.emit({
+                    x: cx + rand(-chestW * 0.3, chestW * 0.3), y: restY - chestH * 0.4,
+                    vx: rand(-650, 650), vy: rand(-1500, -800), g: 2000,
+                    life: rand(4, 5.5), sprite: isGem ? pick(gems) : coin, spin: rand(6, 16), bounces: 0
+                });
+            }
+        }
+
+        add({
+            update(dt, t) {
+                if (t < LAND) cy = lerp(-chestH, restY, easeInCubic(t / LAND));
+                else cy = restY;
+                if (!landed && t >= LAND) {
+                    landed = true;
+                    onLand();
+                    shake(12, 0.35);
+                    for (let i = 0; i < 30; i++) {
+                        const side = Math.random() < 0.5 ? -1 : 1;
+                        dust.emit({ x: cx + side * rand(chestW * 0.3, chestW * 0.55), y: floorY - 10, vx: side * rand(100, 400), vy: rand(-120, -20), drag: 2, life: rand(0.8, 1.4), size: rand(30, 60), grow: 40, alpha: 0.25, variant: randInt(0, 2) });
+                    }
+                }
+                if (!opened && t >= OPEN) {
+                    opened = true;
+                    onOpen(bits);
+                    toSpill = nCoins + nGems;
+                    spill(Math.ceil(toSpill * 0.4));
+                    toSpill -= Math.ceil(toSpill * 0.4);
+                    for (let i = 0; i < 50; i++) {
+                        const a = rand(-Math.PI * 0.95, -Math.PI * 0.05), sp = rand(200, 800);
+                        sparks.emit({ x: cx, y: restY - chestH * 0.5, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, drag: 2, g: 250, life: rand(0.6, 1.3), size: rand(8, 16), color: '255,215,110', core: true });
+                    }
+                }
+                if (opened && toSpill > 0) {
+                    const n = Math.min(toSpill, count(nCoins / 1.4, dt));
+                    spill(n); toSpill -= n;
+                }
+                if (opened && t < END - 2) {
+                    for (let i = count(10, dt); i > 0; i--) twinkles.emit({ x: cx + rand(-chestW, chestW), y: rand(restY - chestH * 2.5, restY), life: rand(0.4, 0.8), sprite: sparkle });
+                }
+                for (const c of loot.list) {
+                    if (c.y > floorY - 6 && c.vy > 0) {
+                        c.y = floorY - 6;
+                        if (c.bounces < 3 && c.vy > 120) {
+                            c.vy *= -rand(0.3, 0.5);
+                            c.vx *= 0.6;
+                            c.bounces++;
+                            if (c.bounces === 1) onClink(c.sprite === coin);
+                        } else {
+                            c.vy = 0; c.vx *= 0.8; c.g = 0; c.spin = 0;
+                        }
+                    }
+                }
+                loot.update(dt); dust.update(dt); sparks.update(dt); twinkles.update(dt);
+                return t < END || loot.length || sparks.length;
+            },
+            draw(h, p, t) {
+                const fade = 1 - phase(t, END - 1.2, END);
+                // dust
+                for (const d of dust.list) {
+                    const k = lifeOf(d);
+                    h.globalAlpha = d.alpha * (1 - k);
+                    h.drawImage(smokeSprite('200,170,130', d.variant), d.x - d.size, d.y - d.size, d.size * 2, d.size * 2);
+                }
+                h.globalAlpha = 1;
+                h.globalCompositeOperation = 'lighter';
+                // light leaking from the lid seam, then a fountain of golden light
+                const rattle = landed && !opened ? phase(t, LAND + 0.3, OPEN) : 0;
+                if (rattle > 0) drawGlow(h, '255,210,100', cx, cy - chestH * 0.5, chestW * 0.5 * rattle, 0.8 * rattle, true);
+                if (opened) {
+                    const la = envelope(t, OPEN, OPEN + 0.2, END - 3, END - 1) ;
+                    const top = cy - chestH * 0.5;
+                    const gr = h.createLinearGradient(0, top, 0, top - H * 0.8);
+                    gr.addColorStop(0, `rgba(255,215,120,${0.55 * la})`);
+                    gr.addColorStop(1, 'rgba(255,215,120,0)');
+                    h.fillStyle = gr;
+                    h.beginPath();
+                    h.moveTo(cx - chestW * 0.4, top); h.lineTo(cx + chestW * 0.4, top);
+                    h.lineTo(cx + chestW * 1.1, top - H * 0.8); h.lineTo(cx - chestW * 1.1, top - H * 0.8);
+                    h.closePath(); h.fill();
+                    drawGlow(h, '255,230,150', cx, top, chestW * 0.7, la, true);
+                    if (legendary) drawRays(h, cx, top, 12, t * 0.35, Math.hypot(W, H), W * 0.04, '255,225,150', 0.35 * la);
+                }
+                drawGlowParticles(h, sparks);
+                h.globalCompositeOperation = 'source-over';
+                if (fade <= 0) return;
+                // chest: squash on landing, rattle before opening
+                let sy = 1, rot = 0, jx = 0;
+                if (landed && t < LAND + 0.35) sy = 1 - 0.18 * Math.sin(phase(t, LAND, LAND + 0.35) * Math.PI);
+                if (rattle > 0) { rot = Math.sin(t * 40) * 0.05 * rattle; jx = Math.sin(t * 53) * 6 * rattle; }
+                const bx = (cx + jx) / PX, by = (cy + chestH / 2) / PX;   // bottom-centre in art px
+                p.globalAlpha = fade > 0.4 ? 1 : (Math.floor(t * 12) % 2 ? 1 : 0);
+                p.save();
+                p.translate(Math.round(bx), Math.round(by));
+                p.rotate(rot);
+                p.scale(S * (2 - sy), S * sy);
+                p.drawImage(chest, -chest.width / 2, -chest.height);
+                if (!opened) {
+                    p.drawImage(lid, -lid.width / 2, -chest.height - lid.height + 1);
+                } else {
+                    // lid flipped open: we see its dark inside above the chest
+                    const k = easeOutBack(phase(t, OPEN, OPEN + 0.3));
+                    p.save();
+                    p.translate(0, -chest.height + 1);
+                    p.scale(1, -lerp(1, 0.7, k));
+                    p.drawImage(lidIn, -lid.width / 2, 0);
+                    p.restore();
+                }
+                p.restore();
+                p.globalAlpha = 1;
+                // loot
+                for (const c of loot.list) {
+                    const k = lifeOf(c);
+                    if (k > 0.8 && Math.floor(c.age * 16) % 2) continue;
+                    blitPx(p, c.sprite, c.x, c.y, 1, c.spin ? Math.cos(c.age * c.spin) : 1);
+                }
+                drawPixelParticles(p, twinkles);
+            }
+        });
+        setTimeout(() => floatText(`+${bits}`, cx, restY - chestH * 1.3, '#ffd23f', legendary ? 2800 : 2200), OPEN * 1000 + 200);
+        return { landAt: LAND, openAt: OPEN };
+    }
+
+    // ======================================================================
+    // ROYAL DECREE - gifted subs: a parchment scroll unrolls, every recipient
+    // gets a wax seal, and the gifter earns a title
+    // ======================================================================
+    function benefactorTitle(n) {
+        if (n >= 50) return 'Sovereign Benefactor';
+        if (n >= 25) return 'Hand of the Crown';
+        if (n >= 10) return 'Guardian of the Realm';
+        if (n >= 5) return 'Patron of the Realm';
+        return 'Benefactor of the Realm';
+    }
+
+    const DECREE_MAX_NAMES = 32;
+    // seconds between two seals, so small and huge gift bombs both feel right
+    const decreeStep = (n) => clamp(4 / Math.max(1, n), 0.12, 0.6);
+    function decreeDuration(count) {
+        const shown = Math.min(DECREE_MAX_NAMES, Math.max(1, count));
+        return 2.2 + shown * decreeStep(shown) + 1.0 + 5.0;
+    }
+
+    function decree(gifter, recipients, opts = {}) {
+        setup();
+        const total = Math.max(recipients.length, parseInt(opts.count, 10) || 0, 1);
+        const lifetime = parseInt(opts.lifetime, 10) || 0;
+        const anonymous = !gifter || /^ananonymousgifter$/i.test(gifter);
+        const names = recipients.slice(0, DECREE_MAX_NAMES);
+        const hidden = total - names.length;
+        const step = decreeStep(names.length || 1);
+        const UNROLL = 2.2;
+        const sealAt = UNROLL + names.length * step + 0.4;
+        const END = decreeDuration(total);
+        const onSeal = opts.onSeal || (() => {});
+        const onGrandSeal = opts.onGrandSeal || (() => {});
+        vignette('royal', END * 1000);
+
+        const el = document.createElement('div');
+        el.className = 'fx-decree';
+        if (names.length > 12) el.classList.add('fx-decree--wide');
+        const mk = (parent, tag, cls, text) => {
+            const d = document.createElement(tag);
+            d.className = cls;
+            if (text != null) d.textContent = text;
+            parent.appendChild(d);
+            return d;
+        };
+        mk(el, 'div', 'fx-decree__roller');
+        const paper = mk(el, 'div', 'fx-decree__paper');
+        mk(el, 'div', 'fx-decree__roller');
+        mk(paper, 'div', 'fx-decree__title', 'Royal Decree');
+        const by = mk(paper, 'div', 'fx-decree__by');
+        by.appendChild(document.createTextNode('By order of '));
+        mk(by, 'span', 'fx-decree__gifter', anonymous ? 'a mysterious benefactor' : gifter);
+        by.appendChild(document.createTextNode(','));
+        mk(paper, 'div', 'fx-decree__rank', benefactorTitle(total));
+        mk(paper, 'div', 'fx-decree__text', total === 1 ? 'the following subject is welcomed into the Cloud Court:' : `these ${total} subjects are welcomed into the Cloud Court:`);
+        const list = mk(paper, 'div', 'fx-decree__names');
+        const rows = names.map(n => {
+            const row = mk(list, 'div', 'fx-decree__name');
+            mk(row, 'span', 'fx-decree__seal');
+            mk(row, 'span', 'fx-decree__who', n);
+            return row;
+        });
+        if (!names.length) {
+            const row = mk(list, 'div', 'fx-decree__name');
+            mk(row, 'span', 'fx-decree__seal');
+            mk(row, 'span', 'fx-decree__who', `${total} lucky ${total === 1 ? 'subject' : 'subjects'}`);
+            rows.push(row);
+        }
+        if (hidden > 0) mk(paper, 'div', 'fx-decree__more', `...and ${hidden} more`);
+        const foot = mk(paper, 'div', 'fx-decree__foot');
+        if (lifetime > total) mk(foot, 'div', 'fx-decree__lifetime', `${lifetime} gifts to the realm so far`);
+        const grand = mk(foot, 'div', 'fx-decree__grand-seal', '\u{1F451}');
+        document.body.appendChild(el);
+
+        const sparks = new Particles(), twinkles = new Particles();
+        const sparkle = sprites.sparkle();
+        const burstAt = (node, n, big) => {
+            const r = node.getBoundingClientRect();
+            const x = r.left + r.width / 2, y = r.top + r.height / 2;
+            for (let i = 0; i < n; i++) {
+                const a = rand(0, TAU), sp = rand(80, big ? 700 : 260);
+                sparks.emit({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, drag: 2.4, g: 150, life: rand(0.4, big ? 1.4 : 0.8), size: rand(5, big ? 14 : 9), color: pick(['255,215,110', '255,90,90', '255,245,210']), core: true });
+            }
+        };
+        let nextRow = 0, grandDone = false;
+        setTimeout(() => el.classList.add('fx-decree--open'), 50);
+        setTimeout(() => el.classList.add('fx-decree--out'), (END - 1.2) * 1000);
+        setTimeout(() => el.remove(), END * 1000);
+
+        add({
+            update(dt, t) {
+                while (nextRow < rows.length && t >= UNROLL + nextRow * step) {
+                    const row = rows[nextRow++];
+                    row.classList.add('fx-decree__name--sealed');
+                    onSeal(nextRow - 1);
+                    setTimeout(() => burstAt(row.querySelector('.fx-decree__seal'), 14, false), 180);
+                }
+                if (!grandDone && t >= sealAt) {
+                    grandDone = true;
+                    grand.classList.add('fx-decree__grand-seal--stamped');
+                    onGrandSeal(total);
+                    shake(8, 0.35);
+                    setTimeout(() => burstAt(grand, 70, true), 200);
+                }
+                if (grandDone && t < END - 1.5) {
+                    for (let i = count(8, dt); i > 0; i--) twinkles.emit({ x: rand(0, W), y: rand(0, H), life: rand(0.4, 0.9), sprite: sparkle });
+                }
+                sparks.update(dt); twinkles.update(dt);
+                return t < END || sparks.length;
+            },
+            draw(h, p) {
+                drawGlowParticles(h, sparks);
+                drawPixelParticles(p, twinkles);
+            }
+        });
+        return { duration: END, unrollAt: 0.1, sealAt, step, seals: rows.length };
+    }
+
+    window.CloudFX = { potion, shield, umbrella, bomb, sunStone, rainStone, shovel, dice, lightning, fireworks, knighting, treasureChest, decree, decreeDuration };
 })();

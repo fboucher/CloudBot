@@ -994,6 +994,7 @@ div.splat-toggle .splat {
 .fx-banner--sun { --fx-item: #ffd23f; }
 .fx-banner--storm { --fx-item: #9fd8ff; }
 .fx-banner--shovel { --fx-item: #d9a066; }
+.fx-banner--chest { --fx-item: #ffd23f; }
 
 @keyframes fxBannerIn {
     0% { transform: scale(0.3, 0.05); opacity: 0; }
@@ -1046,6 +1047,12 @@ div.splat-toggle .splat {
 .fx-vignette--potion { background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0) 45%, rgba(10, 70, 40, 0.45) 100%); }
 .fx-vignette--sun { background: radial-gradient(ellipse at center, rgba(255, 220, 140, 0.08) 30%, rgba(255, 150, 40, 0.4) 100%); }
 .fx-vignette--storm { background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0) 35%, rgba(5, 15, 45, 0.7) 100%); }
+.fx-vignette--royal {
+    background:
+        linear-gradient(180deg, rgba(10, 4, 35, 0.55) 0%, rgba(10, 4, 35, 0.2) 55%, rgba(0, 0, 0, 0) 80%),
+        radial-gradient(ellipse at center, rgba(0, 0, 0, 0) 45%, rgba(30, 6, 50, 0.5) 100%);
+}
+.fx-vignette--chest { background: radial-gradient(ellipse at 50% 80%, rgba(255, 200, 80, 0.08) 25%, rgba(40, 20, 0, 0.5) 100%); }
 .fx-vignette--fail { background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0) 40%, rgba(120, 0, 0, 0.55) 100%); }
 
 @keyframes fxVignette {
@@ -1240,4 +1247,331 @@ div.splat-toggle .splat {
 @keyframes fxTagBlink {
     0% { opacity: 1; }
     100% { opacity: 0.55; }
+}
+
+/* Royal proclamation (raid fireworks) */
+.fx-royal {
+    position: fixed;
+    top: 9vh;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 10010;
+    pointer-events: none;
+    text-align: center;
+    font-family: 'Press Start 2P', monospace;
+    color: #fff;
+    text-shadow: 3px 3px 0 #000;
+    animation: fxRoyalIn 1s cubic-bezier(.2, 1.4, .4, 1) both;
+}
+
+.fx-royal--out {
+    animation: fxRoyalOut 1.2s ease-in forwards;
+}
+
+.fx-royal__herald {
+    font-size: 18px;
+    color: #e9d6ff;
+    letter-spacing: 2px;
+}
+
+.fx-royal__crown {
+    font-size: 64px;
+    margin: 10px 0 4px;
+    filter: drop-shadow(0 0 18px rgba(255, 200, 80, 0.9));
+    animation: fxRoyalCrown 2.4s ease-in-out infinite;
+}
+
+.fx-royal__title {
+    font-size: 26px;
+    color: #ffe066;
+    text-transform: uppercase;
+    letter-spacing: 6px;
+}
+
+.fx-royal__name {
+    font-size: 52px;
+    margin-top: 14px;
+    color: #ffd23f;
+    text-shadow: 4px 4px 0 #5a1a80, 0 0 24px rgba(255, 210, 63, 0.9), 0 0 60px rgba(185, 110, 255, 0.7);
+    white-space: nowrap;
+}
+
+.fx-royal__court {
+    font-size: 16px;
+    margin-top: 18px;
+    color: #f4e9ff;
+}
+
+@keyframes fxRoyalIn {
+    0% { transform: translateX(-50%) scale(0.2); opacity: 0; }
+    100% { transform: translateX(-50%) scale(1); opacity: 1; }
+}
+
+@keyframes fxRoyalOut {
+    0% { transform: translateX(-50%) scale(1); opacity: 1; }
+    100% { transform: translateX(-50%) translateY(-40px) scale(1.1); opacity: 0; }
+}
+
+@keyframes fxRoyalCrown {
+    0%, 100% { transform: translateY(0) rotate(-4deg); }
+    50% { transform: translateY(-8px) rotate(4deg); }
+}
+
+/* Knighting ceremony (subs) */
+.fx-knight {
+    position: fixed;
+    top: 64vh;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 10010;
+    pointer-events: none;
+    text-align: center;
+    font-family: 'Press Start 2P', monospace;
+    color: #fff;
+    text-shadow: 3px 3px 0 #000;
+    white-space: nowrap;
+    animation: fxRoyalIn 0.8s ease-out both;
+}
+
+.fx-knight--arise {
+    animation: fxRoyalIn 0.6s cubic-bezier(.2, 1.6, .4, 1) both;
+}
+
+.fx-knight--out {
+    animation: fxRoyalOut 1.2s ease-in forwards;
+}
+
+.fx-knight__kneel {
+    font-size: 20px;
+    color: #e9d6ff;
+}
+
+.fx-knight__arise {
+    font-size: 24px;
+    color: #e9d6ff;
+    letter-spacing: 4px;
+}
+
+.fx-knight__name {
+    font-size: 50px;
+    margin-top: 14px;
+    color: #ffd23f;
+    text-shadow: 4px 4px 0 #5a1a80, 0 0 24px rgba(255, 210, 63, 0.9), 0 0 60px rgba(185, 110, 255, 0.7);
+}
+
+.fx-knight__rank {
+    display: inline-block;
+    font-size: 18px;
+    margin-top: 18px;
+    padding: 10px 20px;
+    color: #fff1a8;
+    background: linear-gradient(180deg, #7b2fb0 0%, #4a1572 100%);
+    border: 3px solid #f2c84b;
+    border-radius: 6px;
+    box-shadow: 0 0 0 3px #1b1430, 0 0 24px rgba(242, 200, 75, 0.6);
+    text-transform: uppercase;
+}
+
+.fx-knight__months {
+    font-size: 14px;
+    margin-top: 14px;
+    color: #f4e9ff;
+}
+
+/* Royal decree (gifted subs) */
+.fx-decree {
+    position: fixed;
+    top: 6vh;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 10010;
+    pointer-events: none;
+    width: 640px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    filter: drop-shadow(0 18px 30px rgba(0, 0, 0, 0.55));
+    animation: fxRoyalIn 0.6s ease-out both;
+}
+
+.fx-decree--wide {
+    width: 960px;
+}
+
+.fx-decree--out {
+    animation: fxRoyalOut 1.2s ease-in forwards;
+}
+
+.fx-decree__roller {
+    width: calc(100% + 40px);
+    height: 30px;
+    border-radius: 15px;
+    background: linear-gradient(180deg, #c58a4a 0%, #7a4522 60%, #4a260f 100%);
+    box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.25);
+    position: relative;
+    z-index: 1;
+}
+
+.fx-decree__paper {
+    width: 100%;
+    box-sizing: border-box;
+    max-height: 0;
+    overflow: hidden;
+    margin: -6px 0;
+    padding: 0 44px;
+    text-align: center;
+    background:
+        radial-gradient(ellipse at center, rgba(255, 248, 225, 0) 55%, rgba(150, 100, 40, 0.35) 100%),
+        linear-gradient(180deg, #f6e7c1 0%, #efd9a7 100%);
+    color: #3b2208;
+    font-family: 'VT323', monospace;
+    transition: max-height 1.8s cubic-bezier(.3, .1, .3, 1), padding 1.8s;
+}
+
+.fx-decree--open .fx-decree__paper {
+    max-height: 90vh;
+    padding: 26px 44px 22px;
+}
+
+.fx-decree__title {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 30px;
+    color: #7b1020;
+    text-transform: uppercase;
+    letter-spacing: 3px;
+    text-shadow: 2px 2px 0 rgba(242, 200, 75, 0.8);
+}
+
+.fx-decree__by {
+    font-size: 32px;
+    margin-top: 16px;
+}
+
+.fx-decree__gifter {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 22px;
+    color: #5a1a80;
+}
+
+.fx-decree__rank {
+    display: inline-block;
+    margin-top: 10px;
+    padding: 6px 14px;
+    font-family: 'Press Start 2P', monospace;
+    font-size: 14px;
+    color: #fff1a8;
+    background: linear-gradient(180deg, #7b2fb0 0%, #4a1572 100%);
+    border: 3px solid #c99a2e;
+    border-radius: 5px;
+    text-transform: uppercase;
+}
+
+.fx-decree__text {
+    font-size: 28px;
+    margin: 14px 0 10px;
+}
+
+.fx-decree__names {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 6px 18px;
+    justify-items: start;
+    text-align: left;
+}
+
+.fx-decree__name {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 30px;
+    opacity: 0;
+}
+
+.fx-decree__name--sealed {
+    opacity: 1;
+    transition: opacity 0.2s;
+}
+
+.fx-decree__who {
+    font-weight: bold;
+    color: #2a1705;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 230px;
+}
+
+.fx-decree__seal {
+    flex: none;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #e0414f 0%, #a3121f 60%, #6d0a14 100%);
+    box-shadow: 0 0 0 3px rgba(163, 18, 31, 0.35), inset 0 0 0 3px rgba(0, 0, 0, 0.15);
+}
+
+.fx-decree__name--sealed .fx-decree__seal {
+    animation: fxSealStamp 0.35s cubic-bezier(.5, 0, .7, 1.6) both;
+}
+
+.fx-decree__more {
+    font-size: 28px;
+    margin-top: 8px;
+    font-style: italic;
+}
+
+.fx-decree__foot {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin-top: 12px;
+}
+
+.fx-decree__lifetime {
+    font-size: 24px;
+    color: #6b4a1a;
+}
+
+.fx-decree__grand-seal {
+    width: 84px;
+    height: 84px;
+    margin-top: 8px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 40px;
+    background: radial-gradient(circle at 35% 35%, #e0414f 0%, #a3121f 60%, #6d0a14 100%);
+    box-shadow: 0 0 0 6px rgba(163, 18, 31, 0.35), inset 0 0 0 5px rgba(0, 0, 0, 0.18);
+    opacity: 0;
+}
+
+.fx-decree__grand-seal--stamped {
+    animation: fxSealStamp 0.4s cubic-bezier(.5, 0, .7, 1.6) both;
+}
+
+@keyframes fxSealStamp {
+    0% { transform: scale(3) rotate(-20deg); opacity: 0; }
+    60% { transform: scale(0.85) rotate(4deg); opacity: 1; }
+    100% { transform: scale(1) rotate(0); opacity: 1; }
+}
+
+/* big gift bombs: smaller names in more columns so the scroll fits the screen */
+.fx-decree--wide .fx-decree__names {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 2px 14px;
+}
+
+.fx-decree--wide .fx-decree__name {
+    font-size: 22px;
+    gap: 6px;
+}
+
+.fx-decree--wide .fx-decree__seal {
+    width: 18px;
+    height: 18px;
+}
+
+.fx-decree--wide .fx-decree__who {
+    max-width: 190px;
 }

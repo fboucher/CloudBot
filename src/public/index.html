@@ -7,6 +7,7 @@
     <script src="/io/secret.js"></script>
     <script src="/public/cloudbot.js"></script>
     <script src="/public/fx.js"></script>
+    <script src="/public/sfx.js"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
@@ -695,9 +696,7 @@
         ComfyJS.onRaid = (user, viewers, extra) => {
             LogRaid(user, viewers);
             handleRaidShoutout(user, viewers);
-            if (ceebeeSettings.dynamic_weather_enabled) {
-                triggerThunderstorm();
-            }
+            triggerRaidCelebration(user, viewers);
         }
 
         ComfyJS.onSub = (user, message, subTierInfo, extra) => {
@@ -708,9 +707,22 @@
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ username: user.toLowerCase(), isSubscriber: true })
             }).catch(err => console.error("Error updating subscriber status:", err));
-            if (ceebeeSettings.dynamic_weather_enabled) {
-                triggerRainbowSunshine();
-            }
+            triggerSubKnighting(user, 1);
+        }
+
+        ComfyJS.onSubMysteryGift = (gifterUser, numbOfSubs, senderCount, subTierInfo, extra) => {
+            console.log("...onSubMysteryGift");
+            collectGift(gifterUser, null, numbOfSubs, senderCount);
+        }
+
+        ComfyJS.onSubGift = (gifterUser, streakMonths, recipientUser, senderCount, subTierInfo, extra) => {
+            console.log("...onSubGift");
+            fetch('/api/participants/subscriber', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ username: recipientUser.toLowerCase(), isSubscriber: true })
+            }).catch(err => console.error("Error updating subscriber status:", err));
+            collectGift(gifterUser, recipientUser, 0, senderCount);
         }
 
         ComfyJS.onResub = (user, message, streamMonths, cumulativeMonths, subTierInfo, extra) => {
@@ -721,9 +733,7 @@
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ username: user.toLowerCase(), isSubscriber: true })
             }).catch(err => console.error("Error updating subscriber status:", err));
-            if (ceebeeSettings.dynamic_weather_enabled) {
-                triggerRainbowSunshine();
-            }
+            triggerSubKnighting(user, cumulativeMonths || streamMonths || 1);
         }
 
         ComfyJS.onHosted = (user, viewers, autohost, extra) => {
@@ -732,9 +742,7 @@
 
         ComfyJS.onCheer = (user, message, bits, flags, extra) => {
             LogCheer(user, message, bits, flags, extra);
-            if (ceebeeSettings.dynamic_weather_enabled && bits >= 100) {
-                triggerRainbowSunshine();
-            }
+            triggerCheerTreasure(user, bits);
         }
 
         //=====================================================
@@ -1072,6 +1080,88 @@
             }, durationMs);
         }
 
+        // Big Twitch moments (raid, sub, cheer) play one at a time so they never pile up
+        const celebrationQueue = [];
+        let celebrationPlaying = false;
+        function queueCelebration(play, durationMs) {
+            celebrationQueue.push({ play, durationMs });
+            if (!celebrationPlaying) playNextCelebration();
+        }
+        function playNextCelebration() {
+            const next = celebrationQueue.shift();
+            if (!next) { celebrationPlaying = false; return; }
+            celebrationPlaying = true;
+            let ms = next.durationMs;
+            try {
+                const played = next.play();
+                if (typeof played === 'number') ms = played;
+            } catch (err) { console.error('Celebration error:', err); }
+            setTimeout(playNextCelebration, ms);
+        }
+
+        // Raids get a royal welcome: trumpet fanfare and a full fireworks show
+        function triggerRaidCelebration(user, viewers) {
+            queueCelebration(() => {
+                console.log(`[Raid] Royal welcome for ${user} (${viewers} viewers)`);
+                const fanfare = CloudSFX.fanfare();
+                CloudFX.fireworks(user, {
+                    viewers,
+                    highlightAt: fanfare.finalAt,
+                    onLaunch: CloudSFX.launch,
+                    onBurst: CloudSFX.burst
+                });
+            }, 23000);
+        }
+
+        // Subs and resubs are knighted: the sword dubs them, then "Arise!"
+        function triggerSubKnighting(user, months) {
+            queueCelebration(() => {
+                console.log(`[Sub] Knighting ${user} (${months} months)`);
+                const fx = CloudFX.knighting(user, { months });
+                CloudSFX.knighting(fx.taps, fx.ariseAt);
+            }, 11500);
+        }
+
+        // Gifted subs: a royal decree names every recipient. Twitch sends one
+        // "mystery gift" event, then one event per recipient, so gather them first.
+        const pendingGifts = {};
+        function collectGift(gifter, recipient, expected, lifetime) {
+            const key = (gifter || 'anonymous').toLowerCase();
+            const g = pendingGifts[key] || (pendingGifts[key] = { gifter, recipients: [], expected: 0, lifetime: 0, timer: null });
+            if (expected) g.expected = Math.max(g.expected, expected);
+            if (recipient) g.recipients.push(recipient);
+            if (lifetime) g.lifetime = Math.max(g.lifetime, lifetime);
+            clearTimeout(g.timer);
+            const complete = g.expected && g.recipients.length >= g.expected;
+            g.timer = setTimeout(() => {
+                delete pendingGifts[key];
+                triggerGiftDecree(g.gifter, g.recipients, Math.max(g.expected, g.recipients.length), g.lifetime);
+            }, complete ? 300 : 2500);
+        }
+
+        function triggerGiftDecree(gifter, recipients, total, lifetime) {
+            queueCelebration(() => {
+                console.log(`[Gift] Royal decree from ${gifter} for ${total} gifted subs`);
+                CloudSFX.decree();
+                const fx = CloudFX.decree(gifter, recipients, {
+                    count: total,
+                    lifetime,
+                    onSeal: CloudSFX.seal,
+                    onGrandSeal: CloudSFX.grandSeal
+                });
+                return fx.duration * 1000 + 500;
+            }, CloudFX.decreeDuration(total) * 1000 + 500);
+        }
+
+        // Cheers open a treasure chest; more bits, more loot
+        function triggerCheerTreasure(user, bits) {
+            queueCelebration(() => {
+                console.log(`[Cheer] Treasure chest for ${user} (${bits} bits)`);
+                const fx = CloudFX.treasureChest(user, { bits, onClink: CloudSFX.clink });
+                CloudSFX.treasure(fx.landAt, fx.openAt, bits);
+            }, 8500);
+        }
+
         function triggerRainbowSunshine() {
             console.log("[Weather] Triggering Star Celebration!");
             weatherOverrideActive = true;
@@ -1219,6 +1309,20 @@
                     } else if (payload.event === 'dice_roll') {
                         console.log('Dice roll via SSE:', payload);
                         triggerDiceRoll(payload.d1, payload.d2);
+                    } else if (payload.event === 'test_raid') {
+                        console.log('Simulating raid via SSE:', payload);
+                        triggerRaidCelebration(payload.user || 'TestRaider', payload.viewers ?? 42);
+                    } else if (payload.event === 'test_sub') {
+                        console.log('Simulating sub via SSE:', payload);
+                        triggerSubKnighting(payload.user || 'TestSubscriber', payload.months ?? 1);
+                    } else if (payload.event === 'test_gift') {
+                        console.log('Simulating gifted subs via SSE:', payload);
+                        const n = payload.count ?? 5;
+                        const names = Array.from({ length: n }, (_, i) => `LuckyViewer${i + 1}`);
+                        triggerGiftDecree(payload.user || 'TestGifter', names, n, payload.lifetime ?? n);
+                    } else if (payload.event === 'test_cheer') {
+                        console.log('Simulating cheer via SSE:', payload);
+                        triggerCheerTreasure(payload.user || 'TestCheerer', payload.bits ?? 100);
                     } else if (payload.event === 'test_weather') {
                         console.log('Simulating weather event via SSE:', payload.type);
                         if (payload.type === 'thunderstorm') {
