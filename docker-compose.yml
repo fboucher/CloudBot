@@ -1,0 +1,13 @@
+version: '3.8'
+
+services:
+  cloudbot:
+    image: fboucher/cloudbot:latest
+    container_name: cloudbot
+    ports:
+      - "3001:3000"
+    volumes:
+      - ./src/io:/usr/src/app/io
+    env_file:
+      - .env
+    restart: unless-stopped
